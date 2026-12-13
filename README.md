@@ -13,32 +13,22 @@ Training data and models are private and not included.
 
 ## Why this exists
 
-I was fine-tuning Parakeet TDT 0.6B v3 to understand my own whispered Polish and English for a local Mac
-dictation app. The app runs Parakeet through [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), NVIDIA's C++ (ggml) runtime, not through Python. Two problems got
-in the way:
+I was teaching Parakeet to understand my whispered Polish and English, for a dictation app on my Mac. The app runs
+the model with [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), NVIDIA's C++ runtime. Two problems
+got in the way:
 
-1. **Training was far too slow and expensive.** Parakeet is trained with the TDT (Token-and-Duration Transducer)
-   loss: the negative log-likelihood of the transcript, summed over all alignments of audio frames to tokens.
-   NeMo has a fast version of this calculation, but in my cloud setup it crashed. The only other option
-   was NeMo's slow backup version, written as plain Python loops: it checks every clip, every moment of audio,
-   every word piece and every possible jump one by one. One batch of clips took about 42 seconds, and a cheaper
-   GPU was just as slow as an expensive one, because the GPU spent most of its time waiting for Python.
-   My first training run hit its 3-hour limit before finishing one pass over the data and saved nothing.
-   The second ran out of my cloud budget halfway through. About $19 was spent with no model to show for it.
-   I also wanted to try small experiments on my MacBook, where NeMo's fast version doesn't run at all.
+1. **Training was too slow and expensive.** NeMo's fast loss crashed in my cloud setup, and its backup version
+   works one tiny step at a time in Python: about 42 seconds per batch. Two cloud runs failed and about $19 was
+   spent with no model. It also doesn't run fast on a Mac at all.
+   → **`tdt_vec.py`** computes the same loss many steps at once, on any device. One pass over my data went from
+   about 45 minutes to about 1 minute, and a full training run cost $1.15.
 
-   → **`tdt_vec.py`** computes the same loss, but does the work for all clips and all word pieces at once
-   instead of one by one. It runs anywhere PyTorch runs (NVIDIA GPU, Apple Silicon, CPU). With it, one pass
-   over my data took about 1 minute instead of about 45, and a full training run cost $1.15.
-2. **NeMo has no LoRA that keeps the model's shape.** With about 12 minutes of my voice, full fine-tuning memorised
-   my sentences, so I needed LoRA. NeMo offers adapters, which add new blocks and change the architecture: the
-   [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) runtime my app uses can't load that. [PEFT](https://github.com/huggingface/peft), Hugging Face's popular LoRA library, doesn't support NeMo models.
-   → **`lora_parakeet.py`**: LoRA on existing linear layers, folded into the weights before saving, so the saved
-   model is architecturally identical to the original and the app needs no changes.
+2. **There was no LoRA that keeps the model's shape.** NeMo's own adapters add new blocks, which NeMo-Speech.cpp
+   can't load, and [PEFT](https://github.com/huggingface/peft) (Hugging Face's LoRA library) doesn't support NeMo.
+   → **`lora_parakeet.py`** adds LoRA and merges it back before saving, so the app runs the result unchanged.
 
-The same vectorisation idea had already been used elsewhere (see below), but I didn't find a version that
-handled every duration set, was tested against NeMo's reference, and worked on Apple Silicon, so I'm sharing
-mine with tests and honest benchmarks.
+The loss trick isn't new (see below), but I didn't find a tested version that handles every setting and runs on
+a Mac, so I'm sharing mine.
 
 ## 1. `tdt_vec`: TDT loss without Python loops over the lattice
 
