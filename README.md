@@ -14,8 +14,12 @@ Training data and models are private and not included.
 ## Why this exists
 
 I was teaching Parakeet to understand my whispered Polish and English, for a dictation app on my Mac. The app runs
-the model with [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), NVIDIA's C++ runtime. Two problems
-got in the way:
+the model with [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), NVIDIA's C++ runtime.
+
+To train it I used [NeMo](https://github.com/NVIDIA/NeMo), NVIDIA's Python toolkit (built on PyTorch) for speech
+models. Parakeet is published as a NeMo model, and NeMo already has everything needed to train it: loading the
+model, turning audio into spectrograms, and the TDT loss. Its saved `.nemo` files are also what NeMo-Speech.cpp
+converts for the app. So NeMo was the natural choice, but two problems got in the way:
 
 1. **Training was too slow and expensive.** NeMo's fast loss crashed in my cloud setup, and its backup version
    works one tiny step at a time in Python: about 42 seconds per batch. Two cloud runs failed and about $19 was
