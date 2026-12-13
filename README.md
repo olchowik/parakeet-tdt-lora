@@ -31,8 +31,9 @@ converts for the app. So NeMo was the natural choice, but two problems got in th
    **Solution:** `tdt_vec.py` computes the same loss many steps at once, on any device. One pass over my data went from
    about 45 minutes to about 1 minute, and a full training run cost $1.15.
 
-2. **There was no LoRA that keeps the model's shape.** NeMo's own adapters add new blocks, which NeMo-Speech.cpp
-   can't load, and [PEFT](https://github.com/huggingface/peft) (Hugging Face's LoRA library) doesn't support NeMo.
+2. **There was no LoRA that keeps the model's shape.** NeMo's own adapters add new blocks that can't be merged into
+   the weights, and NeMo-Speech.cpp ignores them. NeMo's LoRA is only for its speech-LLM models, and
+   [PEFT](https://github.com/huggingface/peft) (Hugging Face's LoRA library) is built for Hugging Face models.
 
    **Solution:** `lora_parakeet.py` adds LoRA and merges it back before saving, so the app runs the result unchanged.
 
@@ -127,7 +128,7 @@ learn.
 <img src="docs/lora1_idea.svg" alt="W stays frozen; two thin tables B and A learn a small correction" width="560">
 
 **3. Why not NeMo's own adapters.** Adapters add new blocks between the layers, so the model changes shape.
-My app runs Parakeet with NeMo-Speech.cpp, which only knows the original shape, so it can't load such a model.
+My app runs Parakeet with NeMo-Speech.cpp, which only knows the original shape: reading its code, the adapter weights would be silently ignored.
 LoRA only sits beside layers that already exist.
 
 <img src="docs/lora2_adapter_vs_lora.svg" alt="An adapter inserts a new block; LoRA adds a correction beside existing layers" width="480">

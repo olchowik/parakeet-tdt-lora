@@ -89,6 +89,17 @@ th{color:var(--mute);font-weight:600;font-size:14px}
 <p class="note">Estimates built on one measured number: 1.2 seconds per Parakeet training step on my Mac with the rewritten loss. In the cloud, the same rewrite cut a full Parakeet training run to $1.15.</p>
 <p>So a personal speech model no longer needs a lab: Parakeet can learn a new voice on the computer it runs on.</p>
 
+<h2>Why I had to write my own LoRA</h2>
+<p>Nobody retrains a 600-million-parameter model for one voice. <strong>You train a small add-on and keep the original.</strong> That's the whole point of fine-tuning in 2026. So I assumed NVIDIA's tools would support it from training all the way to the app. They don't.</p>
+<ul>
+  <li>NeMo's add-ons for speech models are called <strong>adapters</strong>. They are <strong>extra blocks bolted onto the model</strong>, with their own non-linear maths, so <strong>they can never be folded back into the original weights</strong>.</li>
+  <li><strong>NVIDIA's own local runtime, NeMo-Speech.cpp, doesn't know adapters exist.</strong> As far as I can read its code, the extra weights would just be ignored. No error, no warning. <strong>Your fine-tuning silently disappears.</strong></li>
+  <li>NVIDIA does ship LoRA with a merge script, <strong>but only for its speech-language models, not for Parakeet</strong>.</li>
+  <li>Someone asked on NVIDIA's GitHub whether Parakeet supports adapters. The answer: <a href="https://github.com/NVIDIA-NeMo/Speech/issues/14848" target="_top">"I believe this is not well tested."</a></li>
+</ul>
+<p class="pull">Train in one NVIDIA tool, run in another NVIDIA tool, and the two don't agree on the one feature everybody uses.</p>
+<p><strong>So I wrote my own LoRA for Parakeet:</strong> a small correction on layers the model already has, <strong>folded into the original weights before saving</strong>. The app gets a model with exactly the original shape and runs it unchanged. It's in the same <a href="https://github.com/olchowik/parakeet-tdt-lora" target="_top">open-source repo</a>.</p>
+
 <h2>Why it matters</h2>
 <ul>
   <li><strong>Quiet speech is everywhere:</strong> open offices, late nights, shared rooms, and people who can't raise their voice. Voice interfaces mostly ignore it.</li>
