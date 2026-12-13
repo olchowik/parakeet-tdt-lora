@@ -89,8 +89,15 @@ th{color:var(--mute);font-weight:600;font-size:14px}
 <p class="note">Estimates built on one measured number: 1.2 seconds per Parakeet training step on my Mac with the rewritten loss. In the cloud, the same rewrite cut a full Parakeet training run to $1.15.</p>
 <p>So a personal speech model no longer needs a lab: Parakeet can learn a new voice on the computer it runs on.</p>
 
+<h2>Where the add-on goes matters</h2>
+<p>Whisper has two halves: an <strong>encoder that listens</strong> and a <strong>decoder that writes</strong>. In my first round I trained on Polish whispers only, and put the add-on either on the encoder alone or on both halves.</p>
+<p><strong>With both halves trained, Whisper started thinking in Polish.</strong> When I whispered "Could you check why the build fails on the main branch?", it wrote:</p>
+<p class="pull">"Czy możesz sprawdzić, dlaczego budowlanie nie działa na głównym branżie?"</p>
+<p>It translated my English into Polish, mistakes included. <strong>Training only the encoder, the part that listens, left language detection intact:</strong> it wrote the same text whether or not I told it the language. Adding English and normal-voice recordings in the next round fixed the decoder too.</p>
+
 <h2>Why I had to write my own LoRA</h2>
 <p>Nobody retrains a 600-million-parameter model for one voice. <strong>You train a small add-on and keep the original.</strong> That's the whole point of fine-tuning in 2026. So I assumed NVIDIA's tools would support it from training all the way to the app. They don't.</p>
+<p>I did try the brute-force way first: <strong>retraining the whole encoder, all 609 million numbers</strong>. It was <strong>no better than a small add-on</strong>: 22 wrong words per 100 on my Polish test whispers, against 21 for LoRA, which trains only 11 million. And every voice trained that way is a new 2.5 GB model.</p>
 <ul>
   <li>NeMo's add-ons for speech models are called <strong>adapters</strong>. They are <strong>extra blocks bolted onto the model</strong>, with their own non-linear maths, so <strong>they can never be folded back into the original weights</strong>.</li>
   <li><strong>NVIDIA's own local runtime, NeMo-Speech.cpp, doesn't know adapters exist.</strong> As far as I can read its code, the extra weights would just be ignored. No error, no warning. <strong>Your fine-tuning silently disappears.</strong></li>
