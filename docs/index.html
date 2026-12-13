@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>parakeet-tdt-lora · visual explainers</title>
+<meta name="description" content="Visual explainers for fine-tuning NVIDIA Parakeet TDT with LoRA: what PyTorch and NeMo do, training vs the NeMo-Speech.cpp runtime, how LoRA plugs into NeMo training, the Parakeet architecture and a fast TDT loss.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#0f1217;color:#e8eaf0;font:16px "Helvetica Neue",Helvetica,Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(5vw,16px);border-bottom:1px solid #2a2f3a;background:#141820;position:sticky;top:0}
+header a{color:#9aa1b2;font-size:14px;margin-left:auto}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid #2a2f3a;background:#1a1e26;color:#e8eaf0;cursor:pointer}
+button[aria-selected=true]{background:#e8eaf0;color:#0f1217;border-color:#e8eaf0}
+button:focus-visible{outline:3px solid #5aa9f0;outline-offset:2px}
+iframe{display:block;width:100%;height:calc(100vh - 66px);border:0}
+iframe[hidden]{display:none}
+</style></head><body>
+<header>
+<nav role="tablist" id="tabs">
+<button role="tab" data-t="pytorch" data-src="pytorch_basics.html">1 · What PyTorch does</button>
+<button role="tab" data-t="runtime" data-src="nemo_vs_runtime.html">2 · Training vs runtime</button>
+<button role="tab" data-t="lora" data-src="nemo_lora_training.html">3 · LoRA inside NeMo training</button>
+<button role="tab" data-t="architecture" data-src="parakeet_architecture.html">4 · Parakeet architecture</button>
+<button role="tab" data-t="tdt" data-src="tdt_explainer.html">5 · TDT loss, two ways</button>
+</nav>
+<a href="https://github.com/olchowik/parakeet-tdt-lora">Code on GitHub →</a>
+</header>
+<div id="frames"></div>
+<script>
+const tabs=[...document.querySelectorAll('[data-t]')],box=document.getElementById('frames'),made={};
+function show(t){
+ if(!tabs.some(b=>b.dataset.t===t))t=tabs[0].dataset.t;
+ tabs.forEach(b=>{
+  const on=b.dataset.t===t;b.setAttribute('aria-selected',on);
+  if(on&&!made[t]){const f=document.createElement('iframe');f.src=b.dataset.src;f.title=b.textContent;box.appendChild(f);made[t]=f;}
+  if(made[b.dataset.t])made[b.dataset.t].hidden=!on;
+ });
+ history.replaceState(null,'','#'+t);
+}
+tabs.forEach(b=>b.onclick=()=>show(b.dataset.t));
+show(location.hash.slice(1));
+</script></body></html>

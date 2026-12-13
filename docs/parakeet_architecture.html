@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parakeet TDT architecture</title>
+<meta name="claude:search" content="An interactive diagram of the NVIDIA Parakeet TDT 0.6B v3 speech recognition model: audio, mel spectrogram, subsampling, 24 FastConformer layers, prediction network, joint network and the token and duration outputs. Click any block for its sizes and role, and switch on a view that shows which parts were fine-tuned with LoRA and which stayed frozen. Styled like a scientific figure.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5b6170,#9aa1b2);--line:light-dark(#dfe2e8,#2a2f3a);--box:light-dark(#f3f4f7,#1a1e26);--red:light-dark(#c1121f,#ff5a66);--blue:light-dark(#0b4f8a,#5aa9f0);--redf:light-dark(#f6d3d6,#4a1d22);--bluef:light-dark(#cfe0f1,#17324d);--alt:light-dark(#f6f7f9,#161a21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-weight:600;margin:0 0 12px}
+h2{font-size:clamp(22px,2.6vw,30px);line-height:1.1;font-weight:600;margin:0 0 10px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:18px;color:var(--mute)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 22px}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.fig{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.fig{grid-template-columns:1fr}}
+.dia{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);grid-template-rows:auto;gap:0;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:0}
+.blk{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;border-radius:8px;background:var(--box);border:2px solid transparent;padding:10px 12px;transition:background .2s,border-color .2s}
+.blk:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.blk b{display:block;font-size:16px;font-weight:600}
+.blk span{display:block;font-size:13px;color:var(--mute)}
+.blk.sel{border-color:var(--ink)}
+.blk.lora{background:var(--redf);border-color:var(--red)}.blk.lora.sel,.blk.frozen.sel{outline:2px solid var(--ink);outline-offset:2px}
+.blk.frozen{background:var(--bluef)}
+.arr{height:22px;display:flex;justify-content:center;color:var(--mute);font-size:14px;align-items:center}
+.arr::before{content:"";width:2px;height:100%;background:var(--line)}
+.enc{border:2px dashed var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.enc .tag{font-size:13px;color:var(--mute);display:flex;justify-content:space-between}
+.enc .blk{padding:7px 10px}
+.side{display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:22px}
+.shape{font-size:12px;color:var(--mute);text-align:center;padding:2px 0}
+.panel{position:sticky;top:16px;background:var(--alt);border-radius:10px;padding:18px 20px}
+@media(max-width:860px){.panel{position:static}}
+.panel h3{margin:0 0 6px;font-size:22px;line-height:1.15}
+.panel .num{font-size:14px;color:var(--mute);margin-bottom:10px}
+.panel ul{margin:8px 0 0;padding-left:20px}
+.panel li{margin:4px 0}
+.badge{display:inline-block;font-size:13px;border-radius:4px;padding:1px 8px;margin-top:10px}
+.badge.l{background:var(--red);color:var(--bg)}.badge.f{background:var(--blue);color:var(--bg)}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin-top:12px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:18px;margin-top:10px}
+.flow div{border-top:2px solid var(--line);padding-top:10px}
+.flow b{display:block;font-size:26px;font-weight:600;line-height:1.1}
+.flow span{color:var(--mute);font-size:15px}
+.bars{display:grid;gap:10px;margin-top:12px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
+.bar i{display:block;height:22px;border-radius:3px;position:relative;background:var(--blue)}
+.bar i em{position:absolute;left:calc(100% + 8px);top:0;font-style:normal;white-space:nowrap;color:var(--ink);font-size:14px}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Inside Parakeet TDT 0.6B: how sound becomes text</h1>
+<p class="lede">NVIDIA's speech model in three parts: an encoder that listens, a small network that remembers what was already written, and a joint network that decides the next token and how far to jump ahead. Click any block.</p>
+<div class="ctl">
+  <button id="v0" aria-pressed="true">Architecture</button>
+  <button id="v1" aria-pressed="false">What I fine-tuned</button>
+</div>
+<div class="fig">
+  <div>
+    <div class="dia">
+      <div class="col">
+        <button class="blk" data-k="audio"><b>Audio</b><span>16 kHz waveform</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="mel"><b>Mel spectrogram</b><span>128 bands, every 10 ms</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="sub"><b>Subsampling ×8</b><span>conv layers, 10 ms → 80 ms frames</span></button>
+        <div class="arr"></div>
+        <div class="enc">
+          <div class="tag"><span>FastConformer layer</span><span>× 24</span></div>
+          <button class="blk" data-k="ff1"><b>Feed-forward ½</b><span>1024 → 4096 → 1024</span></button>
+          <button class="blk" data-k="att"><b>Self-attention</b><span>8 heads, relative positions</span></button>
+          <button class="blk" data-k="conv"><b>Convolution</b><span>kernel 9, BatchNorm</span></button>
+          <button class="blk" data-k="ff2"><b>Feed-forward ½</b><span>1024 → 4096 → 1024</span></button>
+        </div>
+        <div class="shape">one 1024-number vector per 80 ms, sent to the joint network →</div>
+      </div>
+      <div class="side"></div>
+      <div class="col">
+        <button class="blk" data-k="prev"><b>Tokens written so far</b><span>"▁ala ▁ma"</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="pred"><b>Prediction network</b><span>embedding + 2 LSTM layers, 640</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="joint"><b>Joint network</b><span>← one encoder frame + the prediction above</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="tok"><b>Next token</b><span>8192 word pieces + blank</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="dur"><b>How far to jump</b><span>0, 1, 2, 3 or 4 frames</span></button>
+        <div class="shape">the chosen token goes back to the prediction network</div>
+      </div>
+    </div>
+    <div class="key" id="key" hidden><span><i style="background:var(--red)"></i>trained with LoRA</span><span><i style="background:var(--blue)"></i>frozen on purpose</span><span><i style="background:var(--box);outline:1px solid var(--line)"></i>unchanged</span></div>
+  </div>
+  <aside class="panel" aria-live="polite">
+    <h3 id="pt"></h3>
+    <div class="num" id="pn"></div>
+    <div id="pb"></div>
+  </aside>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--alt)"><div class="wrap">
+<h2>One second of speech, step by step</h2>
+<div class="flow">
+  <div><b>16,000</b><span>audio samples</span></div>
+  <div><b>100 × 128</b><span>mel frames × frequency bands</span></div>
+  <div><b>about 13 × 1024</b><span>encoder frames after ×8 subsampling</span></div>
+  <div><b>8193 + 5</b><span>scores per step: tokens + blank, then jump lengths</span></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Where the 600 million numbers are</h2>
+<p>Almost the whole model is the encoder. The part that writes text is small.</p>
+<div class="bars">
+  <div class="bar"><span>Encoder (24 layers)</span><i style="width:72%"><em>about 600 million</em></i></div>
+  <div class="bar"><span>Prediction network</span><i style="width:1.3%;min-width:3px"><em>about 11 million</em></i></div>
+  <div class="bar"><span>Joint network</span><i style="width:0.8%;min-width:3px"><em>about 6 million</em></i></div>
+</div>
+<p class="small" style="font-size:14px;color:var(--mute);margin-top:14px">Sizes from the model's own config (nvidia/parakeet-tdt-0.6b-v3); parameter counts are rounded.</p>
+</div></section>
+
+<script>
+{
+const D={
+ audio:{t:"Audio",n:"16,000 samples per second",b:["The raw recording: one number per 1/16,000 of a second.","In my app the recording is boosted first, because whispers are very quiet."]},
+ mel:{t:"Mel spectrogram",n:"128 bands · 25 ms window · every 10 ms",b:["Turns sound into a picture: time across, pitch (frequency) up, brightness = energy.","The mel scale gives more detail to low pitches, like human hearing.","In training I sometimes hid the lowest bands, because whispers have no voiced low tones."]},
+ sub:{t:"Subsampling ×8",n:"depthwise-striding convolutions, 256 channels → 1024",b:["Squeezes 8 spectrogram frames into one: from 10 ms to 80 ms per frame.","Fewer frames make the 24 layers above much cheaper."]},
+ ff1:{t:"Feed-forward (first half)",n:"linear1: 1024 → 4096 · linear2: 4096 → 1024",b:["Two big linear layers that process each frame on its own.","Its output is added at half strength, so each layer has two half feed-forwards, like a sandwich."],l:"LoRA on linear1 and linear2"},
+ att:{t:"Self-attention",n:"8 heads · d_model 1024 · relative positions",b:["Lets every frame look at every other frame and pick what matters, for example the start of a word.","Positions are relative (how far apart), not absolute."],l:"LoRA on linear_q, linear_k, linear_v, linear_out"},
+ conv:{t:"Convolution module",n:"depthwise conv, kernel 9 · BatchNorm",b:["Looks at nearby frames only (about 0.7 s around each frame): good for local sounds.","Contains BatchNorm, which keeps running averages of the data."],f:"BatchNorm frozen: small batches of whispers would distort its averages"},
+ ff2:{t:"Feed-forward (second half)",n:"linear1: 1024 → 4096 · linear2: 4096 → 1024",b:["Same as the first half, closing the layer.","Each of the 24 layers repeats this whole block."],l:"LoRA on linear1 and linear2"},
+ prev:{t:"Tokens written so far",n:"word pieces from an 8192-piece vocabulary",b:["The model writes word pieces, not letters or whole words: \"▁ala\", \"▁ma\", \"▁ko\", \"ta\".","The ▁ marks the start of a word."]},
+ pred:{t:"Prediction network",n:"embedding + 2 LSTM layers · 640",b:["A tiny language model: it remembers what has been written and suggests what may come next.","It never hears the audio."],f:"Kept frozen: with a few hundred sentences it would memorise them"},
+ joint:{t:"Joint network",n:"encoder 1024 → 640 · prediction 640 → 640 · add · ReLU · 640 → 8198",b:["Combines one audio frame with what was written so far.","Outputs one score per token (plus blank) and one per jump length."],l:"In my best version: small LoRA here too (rank 8)"},
+ tok:{t:"Next token",n:"8192 word pieces + blank = 8193 scores",b:["Picks a word piece, or blank: \"nothing new in this frame\".","After a token the model can stay on the same frame and write another one."]},
+ dur:{t:"How far to jump (the TDT part)",n:"durations 0, 1, 2, 3, 4 frames",b:["This is what TDT adds: besides the token, the model predicts how many 80 ms frames to skip.","Skipping silence and long sounds makes decoding very fast.","Training has to sum over every way of jumping through the audio: that is the TDT loss."]}
+};
+const L=new Set(['ff1','att','ff2','joint']),F=new Set(['conv','pred']);
+let mode=0,cur='att';
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function show(k){
+  cur=k;const d=D[k];
+  document.querySelectorAll('.blk').forEach(b=>b.classList.toggle('sel',b.dataset.k===k));
+  $('pt').textContent=d.t;$('pn').textContent=d.n;
+  let h='<ul>'+d.b.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>';
+  if(mode&&d.l)h+=`<span class="badge l">${esc(d.l)}</span>`;
+  if(mode&&d.f)h+=`<span class="badge f">${esc(d.f)}</span>`;
+  if(mode&&!d.l&&!d.f)h+=`<span class="badge" style="border:1px solid var(--line)">unchanged</span>`;
+  $('pb').innerHTML=h;
+}
+function setMode(m){
+  mode=m;$('v0').setAttribute('aria-pressed',m===0);$('v1').setAttribute('aria-pressed',m===1);
+  document.querySelectorAll('.blk').forEach(b=>{b.classList.toggle('lora',m&&L.has(b.dataset.k));b.classList.toggle('frozen',m&&F.has(b.dataset.k));});
+  $('key').hidden=!m;show(cur);
+}
+document.querySelectorAll('.blk').forEach(b=>b.addEventListener('click',()=>show(b.dataset.k)));
+$('v0').onclick=()=>setMode(0);$('v1').onclick=()=>setMode(1);
+show(cur);
+}
+</script>
+</body>
+</html>

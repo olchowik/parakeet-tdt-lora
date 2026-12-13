@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRA inside NeMo training</title>
+<meta name="claude:search" content="A step-by-step interactive diagram of how a small LoRA add-on works inside NVIDIA NeMo training of the Parakeet speech model: the model as a tree of PyTorch layers, swapping linear layers for LoRA wrappers, freezing, forward pass, loss, backward pass, optimizer step and merging before saving. Each step shows which code runs it: NeMo, PyTorch or my own code. Dark technical diagram.">
+<style>
+:root{color-scheme:dark;--bg:#0f1217;--box:#1a1e26;--fz:#17324d;--red:#ff5a66;--blue:#5aa9f0;--ink:#e8eaf0;--mute:#9aa1b2;--line:#2a2f3a;--alt:#141820;--grey:#3a404c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 10px}
+.lede{font-size:18px;color:var(--mute);max-width:72ch;margin:0 0 18px}
+.who{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin-bottom:16px}
+.who i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.steps{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
+.steps button{flex:none}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid var(--line);background:var(--box);color:var(--ink);cursor:pointer}
+button[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:1fr}}
+.tree{background:var(--alt);border-radius:12px;padding:16px;font-size:14px}
+.node{border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px;transition:border-color .3s,background .3s}
+.node>.nm{color:var(--mute);font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.node.flow{border-color:var(--blue);background:rgba(90,169,240,.08)}
+.node.back{border-color:var(--red);background:rgba(255,90,102,.07)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.slot{background:var(--box);border-radius:6px;padding:6px 9px;font-family:ui-monospace,Menlo,monospace;font-size:13px;display:flex;align-items:center;gap:6px;transition:background .3s,box-shadow .3s}
+.slot .w{background:var(--fz);border-radius:4px;padding:1px 6px}
+.slot .ab{display:none;background:var(--red);color:var(--bg);border-radius:4px;padding:1px 6px;font-weight:700}
+.slot .lk{display:none;font-size:12px;color:var(--mute)}
+.slot.lora .ab{display:inline}
+.slot.frz .lk{display:inline}
+.slot.grad .ab{box-shadow:0 0 0 2px var(--ink)}
+.slot.hot{box-shadow:0 0 0 2px var(--blue)}
+.slot.merged .w{background:var(--blue);color:var(--bg)}
+.ellip{color:var(--mute);font-size:13px;margin-top:6px}
+.panel{background:var(--alt);border-radius:12px;padding:18px 20px;position:sticky;top:12px}
+@media(max-width:900px){.panel{position:static}}
+.panel h2{font-size:24px;line-height:1.15;margin:0 0 8px}
+.badge{display:inline-block;font-size:13px;font-weight:700;border-radius:5px;padding:2px 9px;margin-bottom:10px}
+.b-nemo{background:var(--blue);color:var(--bg)}.b-mine{background:var(--red);color:var(--bg)}.b-torch{background:var(--grey);color:var(--ink)}
+.panel p{margin:0 0 10px}
+pre{background:var(--bg);border-radius:8px;padding:12px 14px;font:13px/1.6 ui-monospace,Menlo,monospace;overflow-x:auto;margin:10px 0 0;white-space:pre}
+.nav{display:flex;gap:10px;margin-top:14px}
+.data{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:13px;color:var(--mute)}
+.data span{background:var(--box);border-radius:6px;padding:4px 8px;transition:background .3s,color .3s}
+.data span.on{background:var(--blue);color:var(--bg)}
+.data span.loss.on{background:var(--red)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>How my LoRA works inside NeMo training</h1>
+<p class="lede">LoRA is not a separate program that talks to NeMo. It is a few lines of my Python code that swap some parts inside NeMo's model, in the same program, before training starts. Step through it.</p>
+<div class="who"><span><i style="background:var(--blue)"></i>NeMo's code</span><span><i style="background:var(--red)"></i>my code</span><span><i style="background:var(--grey)"></i>PyTorch</span></div>
+<div class="steps" id="steps"></div>
+<div class="main">
+  <div class="tree">
+    <div class="data" id="data"><span data-d="audio">audio batch</span>→<span data-d="mel">mel</span>→<span data-d="enc">encoder</span>→<span data-d="dec">decoder + joint</span>→<span data-d="loss" class="loss">loss</span></div>
+    <div class="node" id="n-model"><div class="nm"><span>model</span><span>EncDecRNNTBPEModel</span></div>
+      <div class="node" id="n-pre"><div class="nm"><span>preprocessor</span><span>audio → mel spectrogram</span></div></div>
+      <div class="node" id="n-enc"><div class="nm"><span>encoder</span><span>24 layers</span></div>
+        <div class="node" id="n-l0"><div class="nm"><span>layers[0]</span><span>one FastConformer layer</span></div>
+          <div class="node"><div class="nm"><span>feed_forward1</span></div><div class="row">
+            <div class="slot L"><span>linear1</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>linear2</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div></div></div>
+          <div class="node"><div class="nm"><span>self_attn</span></div><div class="row">
+            <div class="slot L hotq"><span>linear_q</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>linear_k</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>linear_v</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>linear_out</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div></div></div>
+          <div class="node"><div class="nm"><span>conv</span></div><div class="row">
+            <div class="slot N"><span>conv layers</span><span class="w">W</span><span class="lk">frozen</span></div>
+            <div class="slot N"><span>batch_norm</span><span class="w">W</span><span class="lk">frozen</span></div></div></div>
+          <div class="node"><div class="nm"><span>feed_forward2</span></div><div class="row">
+            <div class="slot L"><span>linear1</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>linear2</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div></div></div>
+        </div>
+        <div class="ellip">layers[1] … layers[23]: the same, 192 swapped slots in total</div>
+      </div>
+      <div class="node" id="n-dec"><div class="nm"><span>decoder</span><span>prediction network (LSTM)</span></div><div class="row">
+        <div class="slot N"><span>embedding + LSTM</span><span class="w">W</span><span class="lk">frozen</span></div></div></div>
+      <div class="node" id="n-joint"><div class="nm"><span>joint</span><span>joint network</span></div><div class="row">
+        <div class="slot L"><span>enc</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+        <div class="slot L"><span>pred</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+        <div class="slot L"><span>joint_net</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div></div></div>
+    </div>
+  </div>
+  <aside class="panel" aria-live="polite">
+    <span class="badge" id="badge"></span>
+    <h2 id="title"></h2>
+    <div id="body"></div>
+    <pre id="code"></pre>
+    <div class="nav"><button id="prev">Back</button><button id="next">Next</button></div>
+  </aside>
+</div>
+</div></section>
+<script>
+{
+const S=[
+ {k:"Load",who:"nemo",t:"1. NeMo loads Parakeet",b:["NeMo reads the .nemo file and builds the model in memory.","The model is a tree of ordinary PyTorch layers. Each linear layer is one big table of numbers, W."],c:"model = ASRModel.from_pretrained(\n    \"nvidia/parakeet-tdt-0.6b-v3\")",st:{}},
+ {k:"Freeze",who:"mine",t:"2. My code freezes everything",b:["I tell PyTorch: none of the original numbers may change.","After this, training could not change the model at all, yet."],c:"for p in model.parameters():\n    p.requires_grad = False",st:{frz:1}},
+ {k:"Swap",who:"mine",t:"3. My code swaps some slots",b:["My code walks the tree and finds linear layers by name: linear_q, linear_k, linear_v, linear_out, linear1, linear2 (and the joint).","In each of those slots it puts my LoRALinear: the old layer W, plus two small new tables B and A. Only B and A can learn.","B starts at zero, so at this moment the model still gives exactly the same answers as before."],c:"setattr(self_attn, \"linear_q\",\n        LoRALinear(self_attn.linear_q))\n# repeated for 192 + 3 slots",st:{frz:1,lora:1}},
+ {k:"Optimizer",who:"mine",t:"4. The optimizer only gets B and A",b:["The optimizer is the part of PyTorch that updates numbers after each batch.","I hand it only the small B and A tables: about 11 million numbers out of 600 million."],c:"params = [p for w in loras for p in (w.A, w.B)]\nopt = torch.optim.AdamW(params, lr=1e-3)",st:{frz:1,lora:1}},
+ {k:"Forward",who:"nemo",t:"5. NeMo runs the model, as usual",b:["A batch of my recordings goes through NeMo's own code: spectrogram, encoder, decoder, joint.","NeMo's code still calls self.linear_q(x). It doesn't know my layer is sitting in that slot, so it gets W·x + B·A·x back. That is the whole \"communication\": the same slot, a different object in it."],c:"# inside NeMo's attention code (unchanged):\nq = self.linear_q(x)\n# my LoRALinear answers:\nreturn W(x) + B(A(x)) * scale",st:{frz:1,lora:1,flow:1}},
+ {k:"Loss",who:"mine",t:"6. My fast loss scores the result",b:["The outputs and the correct text go into the loss: one number that says how wrong the model was on this batch.","Here I use my own tdt_vec instead of NeMo's loss. It gets the same tensors and gives the same number, faster."],c:"loss = -tdt_vec(acts, dacts, labels,\n               act_lens, label_lens,\n               blank, durations).mean()",st:{frz:1,lora:1,loss:1}},
+ {k:"Backward",who:"torch",t:"7. PyTorch works out the corrections",b:["backward() goes through the same layers in reverse and works out how each learnable number should change to make the loss smaller.","The frozen W tables get nothing. Only B and A get corrections."],c:"loss.backward()\nopt.step()        # updates only B and A\nopt.zero_grad()",st:{frz:1,lora:1,back:1}},
+ {k:"Repeat",who:"torch",t:"8. Repeat for every batch",b:["Steps 5 to 7 run again for the next batch, thousands of times, a few passes over all my recordings.","After each pass I check the model on recordings it never trained on and keep the best pass."],c:"for epoch in range(3):\n    for batch in loader:\n        ...  # steps 5–7",st:{frz:1,lora:1,flow:1,back:1}},
+ {k:"Merge + save",who:"mine",t:"9. Merge, put the old layers back, let NeMo save",b:["My merge() adds each correction into its big table once: W = W + B·A.","Then it puts the plain layer back in the slot, so the tree looks exactly like the original again.","NeMo's normal save writes a .nemo file that the converter and my app accept unchanged."],c:"merge(loras)   # W += B @ A; slot gets W back\nmodel.save_to(\"my-parakeet.nemo\")",st:{merged:1}}
+];
+const W={nemo:["NeMo's code","b-nemo"],mine:["my code","b-mine"],torch:["PyTorch","b-torch"]};
+let i=0;const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('steps').innerHTML=S.map((s,j)=>`<button data-j="${j}">${j+1} · ${esc(s.k)}</button>`).join('');
+function render(){
+  const s=S[i],st=s.st;
+  document.querySelectorAll('#steps button').forEach((b,j)=>b.setAttribute('aria-current',j===i));
+  $('badge').textContent=W[s.who][0];$('badge').className='badge '+W[s.who][1];
+  $('title').textContent=s.t;$('body').innerHTML=s.b.map(x=>`<p>${esc(x)}</p>`).join('');$('code').textContent=s.c;
+  document.querySelectorAll('.slot').forEach(e=>{
+    const L=e.classList.contains('L');
+    e.classList.toggle('frz',!!st.frz);
+    e.classList.toggle('lora',!!st.lora&&L);
+    e.classList.toggle('grad',!!st.back&&L);
+    e.classList.toggle('merged',!!st.merged&&L);
+    e.classList.toggle('hot',!!st.flow&&e.classList.contains('hotq'));
+  });
+  ['n-pre','n-enc','n-dec','n-joint'].forEach(id=>{$(id).classList.toggle('flow',!!st.flow&&!st.back);$(id).classList.toggle('back',!!st.back&&!st.flow);});
+  if(st.flow&&st.back)['n-pre','n-enc','n-dec','n-joint'].forEach(id=>$(id).classList.add('flow'));
+  document.querySelectorAll('#data span').forEach(e=>e.classList.toggle('on',(!!st.flow&&e.dataset.d!=='loss')||(!!(st.loss||st.back)&&e.dataset.d==='loss')));
+  $('prev').disabled=i===0;$('next').disabled=i===S.length-1;
+}
+$('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(b){i=+b.dataset.j;render();}});
+$('prev').onclick=()=>{if(i>0){i--;render();}};$('next').onclick=()=>{if(i<S.length-1){i++;render();}};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();});
+render();
+}
+</script>
+</body>
+</html>
