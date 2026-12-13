@@ -102,8 +102,6 @@ Yes. Run `python tests/test_tdt_vec.py`; all checks pass.
 | Hugging Face's version, whole training step | 🟡 1.1–1.8× faster (the loss is only part of the work) |
 | NeMo's fast version (NVIDIA GPUs only) | 🔴 **slower**: if that one runs for you, use it |
 
-🟢 clearly faster · 🟡 a little faster · 🔴 slower. Raw numbers are in `bench/`.
-
 ### Good to know
 
 - **Precision:** with normal 32-bit numbers, Hugging Face's version is a bit more precise. In our training
