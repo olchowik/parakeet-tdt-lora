@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TDT loss, two ways</title>
+<meta name="claude:search" content="An interactive explainer of the TDT (Token-and-Duration Transducer) loss used to train speech models like NVIDIA Parakeet. Two animated lattices race side by side: a slow version that fills one cell at a time in nested Python loops, and a vectorised version that fills a whole time frame for every clip at once. Shows the arcs, the code line running, and step counts, like a scientific figure.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5b6170,#9aa1b2);--line:light-dark(#dfe2e8,#2a2f3a);--cell:light-dark(#f3f4f7,#1a1e26);--red:light-dark(#c1121f,#ff5a66);--blue:light-dark(#0b4f8a,#5aa9f0);--redf:light-dark(#f6d3d6,#4a1d22);--bluef:light-dark(#cfe0f1,#17324d);--code:light-dark(#f6f7f9,#161a21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-weight:600;margin:0 0 12px}
+h2{font-size:clamp(22px,2.6vw,30px);line-height:1.1;font-weight:600;margin:0 0 10px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:18px;color:var(--mute)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 18px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+label{font-size:15px;color:var(--mute);display:flex;align-items:center;gap:8px}
+input[type=range]{width:140px;accent-color:var(--blue)}
+.race{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:28px}
+.pane h2{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+.cnt{font-size:16px;font-weight:400;color:var(--mute)}
+.cnt b{font-size:28px;color:var(--ink)}
+.sub{color:var(--mute);font-size:15px;margin-bottom:8px}
+svg{width:100%;height:auto;display:block}
+svg text{font:12px Literata,Georgia,serif;fill:var(--mute)}
+.done{font-weight:600;color:var(--red);min-height:1.5em}
+pre{background:var(--code);border-radius:8px;padding:12px 0;font:13px/1.6 ui-monospace,Menlo,monospace;overflow-x:auto;margin:10px 0 0}
+pre div{padding:0 14px;white-space:pre}
+pre div.on{background:var(--redf);box-shadow:inset 3px 0 var(--red)}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:22px;margin-top:8px}
+.key div{border-top:2px solid var(--line);padding-top:10px}
+.key b{display:block;margin-bottom:4px}
+.bars{margin:14px 0;display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:12px;align-items:center}
+.bar span{font-size:15px}
+.bar i{display:block;height:26px;border-radius:3px;position:relative}
+.bar i em{position:absolute;left:calc(100% + 8px);top:2px;font-style:normal;font-size:14px;white-space:nowrap;color:var(--ink)}
+.small{font-size:14px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>The same TDT loss, computed one cell at a time or one frame at a time</h1>
+<p class="lede">Parakeet's training loss sums every way the audio frames can line up with the transcript. Both versions below compute exactly the same numbers. The difference is how many separate steps Python has to run to get there.</p>
+<div class="ctl">
+  <button class="main" id="play">Play race</button>
+  <button id="step">One step</button>
+  <button id="reset">Reset</button>
+  <label for="speed">Speed <input type="range" id="speed" min="1" max="60" value="25"></label>
+</div>
+<div class="race">
+  <div class="pane">
+    <h2>NeMo's slow fallback <span class="cnt">Python steps <b id="cs">0</b></span></h2>
+    <div class="sub">Four nested loops: clip → frame → token → jump length. One cell, one arc at a time.</div>
+    <svg id="gs" role="img" aria-label="Three lattices filled one cell at a time"></svg>
+    <div class="done" id="ds"></div>
+    <pre id="ps"></pre>
+  </div>
+  <div class="pane">
+    <h2>tdt_vec <span class="cnt">Python steps <b id="cv">0</b></span></h2>
+    <div class="sub">One loop over frames. Each step updates every clip and every token position at once.</div>
+    <svg id="gv" role="img" aria-label="Three lattices filled one column at a time"></svg>
+    <div class="done" id="dv"></div>
+    <pre id="pv"></pre>
+  </div>
+</div>
+<p class="small">Toy sizes: a batch of 3 clips, 10 audio frames, 4 tokens, jump lengths 0–4. Each "Python step" is one trip through the innermost line of code, which launches its own small GPU operations.</p>
+</div></section>
+
+<section class="band" style="background:var(--code)"><div class="wrap">
+<h2>How to read the lattice</h2>
+<div class="key">
+  <div><b>A cell (t, u)</b>The probability of having listened to t audio frames and written the first u tokens. The loss reads the top-right cell: all audio heard, whole transcript written.</div>
+  <div><b style="color:var(--blue)">Blank arc, moves right</b>The model writes nothing and jumps 1–4 frames ahead. Same row, from an earlier column.</div>
+  <div><b style="color:var(--red)">Token arc, moves up and right</b>The model writes the next token and jumps 0–4 frames ahead. One row up, from an earlier column.</div>
+  <div><b style="color:var(--red)">Jump 0, moves straight up</b>Several tokens written in the same frame. This chain inside one column is the awkward part: each cell needs the one below it.</div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Why the vertical chain doesn't need a loop</h2>
+<p>Inside one frame, each cell adds what arrived from earlier frames (c) to what flows up from the cell below it with weight w. Written out, that is a running sum along the column, which PyTorch computes in one call:</p>
+<pre><div>alpha[u] = logsumexp( c[u],  alpha[u-1] + w[u-1] )      # needs the cell below: a loop</div><div class="on">alpha    = W + logcumsumexp(c - W),   W = cumsum(w)      # same result, one tensor operation</div></pre>
+<p style="margin-top:14px">That turns the slow version's loops over clips, tokens and jump lengths into tensor operations. Only the loop over frames is left, because each frame needs frames before it.</p>
+</div></section>
+
+<section class="band" style="background:var(--code)"><div class="wrap">
+<h2>At real size the gap is huge</h2>
+<p>One training batch from my data: 8 clips of about 6 seconds, so about 75 audio frames and up to about 30 tokens each, with 5 jump lengths.</p>
+<div class="bars">
+  <div class="bar"><span>Slow fallback: 8 × 75 × 30 × 5</span><i style="width:72%;background:var(--red)"><em>about 90,000 Python steps</em></i></div>
+  <div class="bar"><span>tdt_vec: 75 × (4 + 1)</span><i style="width:0.4%;min-width:3px;background:var(--blue)"><em>about 375 Python steps</em></i></div>
+</div>
+<p>Measured on 4 real clips (CPU, forward + backward): <b>10.0 s</b> for the slow loops vs <b>0.28 s</b> for tdt_vec, with the same loss values. On a cloud H100 the slow version took about 42 s per batch, and a cheaper GPU was just as slow: the GPU was waiting for Python, not computing.</p>
+<p class="small">Code and tests: github.com/olchowik/parakeet-tdt-lora</p>
+</div></section>
+
+<script>
+{
+const B=3,T=10,U=5,D=[0,1,2,3,4];
+const slowCode=["for b in range(B):","  for t in range(T):","    for u in range(U):","      for n, l in enumerate(durations):","        if l > 0:  alpha[b,t,u] += alpha[b,t-l,u]   * blank","        alpha[b,t,u] += alpha[b,t-l,u-1] * token"];
+const vecCode=["for t in range(T):","  for n, l in enumerate(durations):","    if l == 0: continue","    c += alpha[:, t-l, :]   * blank   # all clips, all u","    c += alpha[:, t-l, :-1] * token   # all clips, all u","  alpha[:, t] = W + logcumsumexp(c - W)   # jump-0 chain"];
+const $=id=>document.getElementById(id);
+$('ps').innerHTML=slowCode.map(l=>`<div>${l.replace(/</g,'&lt;')}</div>`).join('');
+$('pv').innerHTML=vecCode.map(l=>`<div>${l.replace(/</g,'&lt;')}</div>`).join('');
+
+/* build step lists: each step = {cells:[[b,t,u]], arcs:[[b,t0,u0,t1,u1,kind]], line, done:[[b,t,u]]} */
+function slowSteps(){
+  const s=[];
+  for(let b=0;b<B;b++)for(let t=0;t<T;t++)for(let u=0;u<U;u++){
+    if(t===0&&u===0){s.push({cur:[[b,0,0]],arcs:[],line:2,fin:[[b,0,0]]});continue;}
+    D.forEach((l,n)=>{
+      const arcs=[];
+      if(t-l>=0){
+        if(l>0)arcs.push([b,t-l,u,t,u,'b']);
+        if(u>0)arcs.push([b,t-l,u-1,t,u,l===0?'z':'t']);
+      }
+      s.push({cur:[[b,t,u]],arcs,line:l>0?4:5,fin:n===D.length-1?[[b,t,u]]:[]});
+    });
+  }
+  return s;
+}
+function vecSteps(){
+  const s=[],all=t=>{const r=[];for(let b=0;b<B;b++)for(let u=0;u<U;u++)r.push([b,t,u]);return r;};
+  for(let t=0;t<T;t++){
+    if(t>0)D.forEach(l=>{
+      if(l===0||t-l<0)return;
+      const arcs=[];
+      for(let b=0;b<B;b++)for(let u=0;u<U;u++){arcs.push([b,t-l,u,t,u,'b']);if(u>0)arcs.push([b,t-l,u-1,t,u,'t']);}
+      s.push({cur:all(t),arcs,line:3,fin:[]});
+    });
+    const arcs=[];for(let b=0;b<B;b++)for(let u=1;u<U;u++)arcs.push([b,t,u-1,t,u,'z']);
+    s.push({cur:all(t),arcs,line:5,fin:all(t)});
+  }
+  return s;
+}
+const S={s:{steps:slowSteps(),i:0,done:new Set(),svg:$('gs'),cnt:$('cs'),pre:$('ps'),msg:$('ds')},
+         v:{steps:vecSteps(),i:0,done:new Set(),svg:$('gv'),cnt:$('cv'),pre:$('pv'),msg:$('dv')}};
+
+function geom(svg){
+  const W=svg.clientWidth||500,gap=14,gw=(W-gap*(B-1))/B,cs=gw/T,H=cs*U+22;
+  return {W,H,gw,cs,gap};
+}
+function draw(k){
+  const o=S[k],g=geom(o.svg),st=o.steps[o.i-1];
+  const X=(b,t)=>b*(g.gw+g.gap)+t*g.cs, Y=u=>(U-1-u)*g.cs;
+  let h='';
+  const cur=new Set(st?st.cur.map(c=>c.join()):[]);
+  for(let b=0;b<B;b++){
+    for(let t=0;t<T;t++)for(let u=0;u<U;u++){
+      const key=[b,t,u].join(),d=o.done.has(key),c=cur.has(key);
+      const f=d?(t===T-1&&u===U-1?'var(--red)':'var(--bluef)'):'var(--cell)';
+      h+=`<rect x="${X(b,t)+1}" y="${Y(u)+1}" width="${g.cs-2}" height="${g.cs-2}" rx="2" fill="${f}" ${c?'stroke="var(--ink)" stroke-width="2"':''}/>`;
+    }
+    h+=`<text x="${X(b,0)}" y="${U*g.cs+16}">clip ${b+1}: frames →</text>`;
+  }
+  if(st)for(const [b,t0,u0,t1,u1,kd] of st.arcs){
+    const x0=X(b,t0)+g.cs/2,y0=Y(u0)+g.cs/2,x1=X(b,t1)+g.cs/2,y1=Y(u1)+g.cs/2;
+    const col=kd==='b'?'var(--blue)':'var(--red)';
+    h+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="1.6" ${kd==='z'?'stroke-dasharray="3 2"':''}/><circle cx="${x0}" cy="${y0}" r="2.4" fill="${col}"/>`;
+  }
+  o.svg.setAttribute('viewBox',`0 0 ${g.W} ${g.H}`);o.svg.innerHTML=h;
+  o.cnt.textContent=o.i.toLocaleString('en');
+  [...o.pre.children].forEach((d,j)=>d.classList.toggle('on',!!st&&j===st.line));
+  o.msg.textContent=o.i>=o.steps.length?`Done in ${o.steps.length.toLocaleString('en')} Python steps.`:'';
+}
+function adv(k){const o=S[k];if(o.i>=o.steps.length)return false;const st=o.steps[o.i++];st.fin.forEach(c=>o.done.add(c.join()));return true;}
+function both(){const a=adv('s'),b=adv('v');draw('s');draw('v');return a||b;}
+let timer=null;
+const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play race';}
+$('play').onclick=()=>{
+  if(timer){stop();return;}
+  $('play').textContent='Pause';
+  timer=setInterval(()=>{const n=rm?1:Math.max(1,Math.round(+$('speed').value/20));let go=true;for(let i=0;i<n&&go;i++)go=both();if(!go)stop();},Math.max(16,600/+$('speed').value));
+};
+$('step').onclick=()=>{stop();both();};
+$('reset').onclick=()=>{stop();for(const k in S){S[k].i=0;S[k].done.clear();draw(k);}};
+const ro=new ResizeObserver(()=>{draw('s');draw('v');});ro.observe($('gs'));ro.observe($('gv'));
+draw('s');draw('v');
+}
+</script>
+</body>
+</html>

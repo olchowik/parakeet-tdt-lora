@@ -40,6 +40,12 @@ mine with tests and honest benchmarks.
 
 ## 1. `tdt_vec`: TDT loss without Python loops over the lattice
 
+![NeMo's slow fallback fills the lattice one cell at a time; tdt_vec fills a whole frame for every clip at once](docs/tdt_race.gif)
+
+*Same loss, same numbers. Left: NeMo's pure-PyTorch fallback, four nested Python loops. Right: `tdt_vec`, one loop over
+frames. Toy size (3 clips, 10 frames, 4 tokens): 750 Python steps vs 40. Interactive version:
+[`docs/tdt_explainer.html`](docs/tdt_explainer.html) (download and open in a browser).*
+
 The TDT loss sums the probability of all paths through a T×U lattice where each step emits a token or blank
 **and jumps 0..max frames ahead**. NeMo's pure-PyTorch fallback (`TDTLossPytorch`) loops over
 batch × frame × token × duration in Python: correct, but about 1.3 million tiny GPU ops per batch.
