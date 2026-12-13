@@ -1,0 +1,7 @@
+device mps, batch 2, clip seconds [14.5, 13.3], label tokens 75, torch 2.15.0
+hf   loss 0.38504  grad-norm 5.0202  full step (fwd+bwd) 4.92s  loss forward alone 0.76s
+vec  loss 0.38504  grad-norm 5.0279  full step (fwd+bwd) 2.77s  loss forward alone 0.17s
+grad wrt logits: max|diff| 7.0e-04, max|grad| 1.00, nan hf False
+same logits, per-utterance NLL  hf: [48.838   7.4915]  vec: [48.8375  7.4916]
+speed-up of the full training step: 1.78x ; |dloss| 2.8e-06 ; grad-norm rel diff 1.5e-03
+swapouts during run: 14437 MiB in 65 s; System-wide memory free percentage: 59%; 2026-12-13 15:37:52

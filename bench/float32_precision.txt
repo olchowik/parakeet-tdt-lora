@@ -1,0 +1,7 @@
+float64: hf 0.4730081991  vec 0.4730081991  max|dgrad| 2.8e-15
+hf  f32: loss err 2.5e-07  max|grad err| vs f64 7.6e-08  rel L2 err 1.7e-06
+vec f32: loss err 2.4e-06  max|grad err| vs f64 7.5e-07  rel L2 err 2.0e-04
+vec f32+f64row: loss err 2.5e-07  max|grad err| vs f64 9.5e-08  rel L2 err 2.0e-06
+model grad norm with hf: 10.410770
+model grad norm with vec: 10.373708
+model grad norm with vec+f64row: 10.410772

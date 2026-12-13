@@ -1,0 +1,3 @@
+torch>=2.1
+# for lora_parakeet.py / training: nemo_toolkit[asr]  (see NUMBA_FIX.md for a working CUDA setup)
+# tests only: pytest (optional)

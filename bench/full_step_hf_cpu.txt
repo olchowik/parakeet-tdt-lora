@@ -1,0 +1,5 @@
+device cpu, batch 2, clip seconds [5.9, 4.8], label tokens 30, torch 2.15.0
+hf   loss 0.52806  grad-norm 9.9005  full step (fwd+bwd) 4.30s  loss forward alone 0.08s
+vec  loss 0.52807  grad-norm 9.8904  full step (fwd+bwd) 4.02s  loss forward alone 0.07s
+same logits, per-utterance NLL  hf: [14.1902 11.6624]  vec: [14.1904 11.6624]
+speed-up of the full training step: 1.07x ; |dloss| 4.1e-06 ; grad-norm rel diff 1.0e-03

@@ -1,0 +1,19 @@
+== 1. correctness vs NeMo reference (TDTRef), CPU fp32, B=3 T=9 U=5 V=9 ==
+[0, 1, 2, 3, 4]  ours: OK  dv=0e+00 dg=8e-07 | audioforge: OK  dv=0e+00 dg=8e-07 | voiceio: OK  dv=1e-06 dg=1e-06 | hf: OK  dv=0e+00 dg=3e-07
+[0, 1, 2]        ours: OK  dv=1e-06 dg=1e-06 | audioforge: OK  dv=1e-06 dg=1e-06 | voiceio: OK  dv=1e-06 dg=1e-06 | hf: OK  dv=1e-06 dg=8e-07
+[0, 1]           ours: OK  dv=1e-06 dg=1e-06 | audioforge: OK  dv=1e-06 dg=1e-06 | voiceio: OK  dv=4e-06 dg=1e-06 | hf: OK  dv=0e+00 dg=3e-07
+[1, 2]           ours: OK  dv=1e-06 dg=8e-07 | audioforge: OK  dv=1e-06 dg=8e-07 | voiceio: OK  dv=2e-06 dg=5e-07 | hf: BAD dv=1e-06 dg=nan NaN
+[1]              ours: OK  dv=0e+00 dg=nan | audioforge: OK  dv=0e+00 dg=nan | voiceio: OK  dv=2e-06 dg=nan | hf: BAD dv=0e+00 dg=nan NaN
+[0, 2, 3]        ours: OK  dv=5e-07 dg=7e-07 | audioforge: ERR AssertionError: durations must include 1 | voiceio: ERR RuntimeError: stack expects a non-empty TensorList | hf: BAD dv=0e+00 dg=nan NaN
+[0, 2, 4]        ours: OK  dv=1e-06 dg=2e-07 | audioforge: ERR AssertionError: durations must include 1 | voiceio: ERR RuntimeError: stack expects a non-empty TensorList | hf: BAD dv=0e+00 dg=nan NaN
+[2, 4]           ours: OK  dv=0e+00 dg=0e+00 | audioforge: ERR AssertionError: durations must include 1 | voiceio: ERR RuntimeError: stack expects a non-empty TensorList | hf: BAD dv=0e+00 dg=nan NaN
+[0, 3]           ours: OK  dv=5e-07 dg=nan | audioforge: ERR AssertionError: durations must include 1 | voiceio: ERR RuntimeError: stack expects a non-empty TensorList | hf: BAD dv=5e-07 dg=nan NaN
+
+== 2. NaN check: realistic sizes, Parakeet durations, B=4 T=60 U=15 V=129, CPU ==
+seed 0: ours: ok | audioforge: ok | voiceio: ok | hf: ok
+seed 1: ours: ok | audioforge: ok | voiceio: ok | hf: ok
+seed 2: ours: ok | audioforge: ok | voiceio: ok | hf: ok
+
+== 3. speed on cpu, V=1025, durations [0..4], fwd+bwd (best of 3) ==
+B8 T200 U40: ours 0.34s (dgrad 0e+00) | audioforge 0.35s (dgrad 0e+00) | voiceio 0.41s (dgrad 4e-05) | hf 0.69s (dgrad 4e-05)
+B8 T400 U80: ours 1.75s (dgrad 0e+00) | audioforge 2.35s (dgrad 0e+00) | voiceio 3.89s (dgrad 1e-04) | hf 4.30s (dgrad 9e-05)
