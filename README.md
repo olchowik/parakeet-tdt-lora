@@ -24,12 +24,14 @@ converts for the app. So NeMo was the natural choice, but two problems got in th
 1. **Training was too slow and expensive.** NeMo's fast loss crashed in my cloud setup, and its backup version
    works one tiny step at a time in Python: about 42 seconds per batch. Two cloud runs failed and about $19 was
    spent with no model. On a Mac, NeMo's fast version doesn't run at all.
-   → **`tdt_vec.py`** computes the same loss many steps at once, on any device. One pass over my data went from
+
+   **Solution:** `tdt_vec.py` computes the same loss many steps at once, on any device. One pass over my data went from
    about 45 minutes to about 1 minute, and a full training run cost $1.15.
 
 2. **There was no LoRA that keeps the model's shape.** NeMo's own adapters add new blocks, which NeMo-Speech.cpp
    can't load, and [PEFT](https://github.com/huggingface/peft) (Hugging Face's LoRA library) doesn't support NeMo.
-   → **`lora_parakeet.py`** adds LoRA and merges it back before saving, so the app runs the result unchanged.
+
+   **Solution:** `lora_parakeet.py` adds LoRA and merges it back before saving, so the app runs the result unchanged.
 
 The loss trick isn't new (see below), but I didn't find a tested version that handles every setting and runs on
 a Mac, so I'm sharing mine.
