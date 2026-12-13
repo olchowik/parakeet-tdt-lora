@@ -87,22 +87,22 @@ Yes. Run `python tests/test_tdt_vec.py`; all checks pass.
 
 | We checked that `tdt_vec`... | Result |
 |---|---|
-| gives the same numbers as NeMo's original code | same, for 9 different settings |
-| gives the same numbers as Hugging Face's version | same |
-| never produces NaN (broken numbers) | never |
-| gives the same result on a Mac GPU and on a CPU | same |
+| gives the same numbers as NeMo's original code | 🟢 same, for 9 different settings |
+| gives the same numbers as Hugging Face's version | 🟢 same |
+| never produces NaN (broken numbers) | 🟢 never |
+| gives the same result on a Mac GPU and on a CPU | 🟢 same |
 
 ### Is it fast?
 
 | Compared with | How much faster `tdt_vec` is |
 |---|---|
-| NeMo's slow backup version | **about 36× faster** (10 s → 0.28 s on 4 real clips) |
-| In my real training run (cloud GPU) | one pass over the data: **about 45 min → about 1 min** |
-| Hugging Face's version, loss only | 2.5× faster on CPU, 3.5× on a Mac GPU |
-| Hugging Face's version, whole training step | 1.1–1.8× faster (the loss is only part of the work) |
-| NeMo's fast version (NVIDIA GPUs only) | **slower**: if that one runs for you, use it |
+| NeMo's slow backup version | 🟢 **about 36× faster** (10 s → 0.28 s on 4 real clips) |
+| In my real training run (cloud GPU) | 🟢 one pass over the data: **about 45 min → about 1 min** |
+| Hugging Face's version, loss only | 🟢 2.5× faster on CPU, 3.5× on a Mac GPU |
+| Hugging Face's version, whole training step | 🟡 1.1–1.8× faster (the loss is only part of the work) |
+| NeMo's fast version (NVIDIA GPUs only) | 🔴 **slower**: if that one runs for you, use it |
 
-Raw numbers are in `bench/`.
+🟢 clearly faster · 🟡 a little faster · 🔴 slower. Raw numbers are in `bench/`.
 
 ### Good to know
 
