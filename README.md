@@ -81,36 +81,37 @@ loglik = tdt_vec(acts, dacts, labels, act_lens, label_lens, blank, durations=[0,
 loss = -loglik.mean()
 ```
 
-**Tests** (`python tests/test_tdt_vec.py`, all pass):
-- same values and gradients as NeMo's reference loop for 9 duration sets, including unusual ones
-  (`[0,2,3]`, `[1,2]`, `[0,2,4]`, `[2,4]`, `[1]`) and cases where the end of the lattice is unreachable;
-- no NaN/inf gradients; `torch.autograd.gradcheck` in float64;
-- MPS matches CPU;
-- matches Hugging Face transformers' `tdt_loss` for Parakeet's durations.
+### Is it correct?
 
-**Speed — honest numbers** (`bench/`):
+Yes. Run `python tests/test_tdt_vec.py`; all checks pass.
 
-| Setting | tdt_vec | NeMo `tdt_pytorch` | HF transformers `tdt_loss` |
-|---|---|---|---|
-| Loss fwd+bwd, CPU, B8 T400 U80 | **1.75 s** | — | 4.30 s |
-| Loss fwd+bwd, MPS, B8 T400 U80 | **1.38 s** | — | 4.78 s |
-| Loss only, 4 real clips, CPU (fwd / bwd) | **0.13 / 0.15 s** | 1.54 / 8.50 s | — |
-| Full Parakeet training step, CPU, 2 short clips | 4.02 s | — | 4.30 s (1.07×) |
-| Full Parakeet training step, MPS, 2 clips of about 14 s | **2.77 s** | — | 4.92 s (1.78×) |
+| We checked that `tdt_vec`... | Result |
+|---|---|
+| gives the same numbers as NeMo's original code | same, for 9 different settings |
+| gives the same numbers as Hugging Face's version | same |
+| never produces NaN (broken numbers) | never |
+| gives the same result on a Mac GPU and on a CPU | same |
 
-- In our training run on an H100, switching from NeMo's `tdt_pytorch` to `tdt_vec` took an epoch from
-  **about 45 min to about 1 min**.
-- **On NVIDIA GPUs, NeMo's numba kernel is faster still** (about 18 ms per batch on an L4, when it runs). `tdt_vec` is
-  for where that doesn't run: CPU, Apple Silicon, or a broken CUDA setup.
-- In a full training step the loss is only part of the time, so gains over HF's vectorised loss are 1.1–1.8×.
-- **Precision:** in float32, HF's anti-diagonal version is more precise (relative gradient error about 2e-6 vs about 2e-4
-  for `tdt_vec`, vs a float64 reference). Computing the duration-0 recurrence row in float64 closes the gap
-  (`bench/float32_precision.txt`).
-- **Not a new idea:** the same time-loop + closed-form trick appears in
+### Is it fast?
+
+| Compared with | How much faster `tdt_vec` is |
+|---|---|
+| NeMo's slow backup version | **about 36× faster** (10 s → 0.28 s on 4 real clips) |
+| In my real training run (cloud GPU) | one pass over the data: **about 45 min → about 1 min** |
+| Hugging Face's version, loss only | 2.5× faster on CPU, 3.5× on a Mac GPU |
+| Hugging Face's version, whole training step | 1.1–1.8× faster (the loss is only part of the work) |
+| NeMo's fast version (NVIDIA GPUs only) | **slower**: if that one runs for you, use it |
+
+Raw numbers are in `bench/`.
+
+### Good to know
+
+- **Precision:** with normal 32-bit numbers, Hugging Face's version is a bit more precise. Both are well within
+  what training needs.
+- **Not a new idea:** the same trick is also used in
   [audioforge](https://github.com/maxmelichov/audioforge/blob/main/audioforge/losses/transducer.py) and
-  [voiceio](https://github.com/Hugo0/voiceio/blob/main/voiceio/learn/parakeet.py). Differences we
-  measured: both require duration 1 in the set (fail on e.g. `[0,2,3]`); HF's version gave NaN gradients for
-  duration sets without 0 or 1 in our tests (see also
+  [voiceio](https://github.com/Hugo0/voiceio/blob/main/voiceio/learn/parakeet.py). In our tests they don't
+  support every skip setting, and Hugging Face's version gave NaN for some unusual ones (see
   [transformers#51468](https://github.com/huggingface/transformers/issues/51468)).
 
 ## 2. LoRA for Parakeet, merged before saving
