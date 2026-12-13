@@ -106,8 +106,8 @@ Raw numbers are in `bench/`.
 
 ### Good to know
 
-- **Precision:** with normal 32-bit numbers, Hugging Face's version is a bit more precise. Both are well within
-  what training needs.
+- **Precision:** with normal 32-bit numbers, Hugging Face's version is a bit more precise. In our training
+  the difference made no visible change.
 - **Not a new idea:** the same trick is also used in
   [audioforge](https://github.com/maxmelichov/audioforge/blob/main/audioforge/losses/transducer.py) and
   [voiceio](https://github.com/Hugo0/voiceio/blob/main/voiceio/learn/parakeet.py). In our tests they don't
