@@ -19,7 +19,7 @@ got in the way:
 
 1. **Training was too slow and expensive.** NeMo's fast loss crashed in my cloud setup, and its backup version
    works one tiny step at a time in Python: about 42 seconds per batch. Two cloud runs failed and about $19 was
-   spent with no model. It also doesn't run fast on a Mac at all.
+   spent with no model. On a Mac, NeMo's fast version doesn't run at all.
    → **`tdt_vec.py`** computes the same loss many steps at once, on any device. One pass over my data went from
    about 45 minutes to about 1 minute, and a full training run cost $1.15.
 
