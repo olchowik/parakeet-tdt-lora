@@ -13,12 +13,12 @@ Usage (sketch):
     ... train with set_train_mode(model) ...
     merge(loras); model.save_to("parakeet-lora-merged.nemo")
 
-Notes from use (fine-tuning on ~12 min of one speaker's whispered speech + a few hours of extra data):
+Notes from use (fine-tuning on about 12 min of one speaker's whispered speech + a few hours of extra data):
   * Freeze BatchNorm (set_train_mode does it): with 4-8 clips per batch, updating its running statistics
     wrecks the model.
   * The prediction network ("decoder") is left frozen: with a few hundred sentences it memorises them.
   * LoRA (11M trainable weights) matched or beat fine-tuning the whole 609M-weight encoder on held-out data.
-  * Encoder + joint LoRA was ~1 word better than encoder-only on a 139-word test: treat it as a tie.
+  * Encoder + joint LoRA was about 1 word better than encoder-only on a 139-word test: treat it as a tie.
 """
 import torch
 
