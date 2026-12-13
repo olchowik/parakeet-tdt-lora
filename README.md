@@ -115,9 +115,29 @@ loss = -loglik.mean()
 
 ## 2. LoRA for Parakeet, merged before saving
 
-NeMo has adapters (extra blocks), not LoRA; PEFT doesn't support NeMo models. `lora_parakeet.py` wraps the
-encoder's attention and feed-forward linears (`linear_q/k/v/out`, `linear1/2`; 192 layers in the 0.6B model,
-11M trainable weights at rank 16), optionally the joint network, and folds `B·A` into `W` before saving.
+### The idea in plain terms
+
+**1. The problem.** A model is mostly big tables of numbers. Parakeet has about 600 million of them. If you
+change all of them using only a few minutes of one person's voice, the model just memorises those sentences.
+
+**2. LoRA.** Keep the big tables frozen. Next to each one, learn a small correction made from two thin tables,
+B and A. Multiplied together, they give a correction the size of the big table. Only about 11 million numbers
+learn.
+
+<img src="docs/lora1_idea.svg" alt="W stays frozen; two thin tables B and A learn a small correction" width="560">
+
+**3. Why not NeMo's own adapters.** Adapters add new blocks between the layers, so the model changes shape.
+My app runs Parakeet with NeMo-Speech.cpp, which only knows the original shape, so it can't load such a model.
+LoRA only sits beside layers that already exist.
+
+<img src="docs/lora2_adapter_vs_lora.svg" alt="An adapter inserts a new block; LoRA adds a correction beside existing layers" width="480">
+
+**4. Merge before saving.** After training, add the correction into the big table once: W + B×A. The saved
+model has exactly the same shape and size as the original, so the app runs it unchanged, at the same speed.
+
+<img src="docs/lora3_merge.svg" alt="W plus B times A gives W prime, the same size as W" width="440">
+
+### Usage
 
 ```python
 from lora_parakeet import add_lora, lora_parameters, set_train_mode, merge, tdt_training_loss
@@ -130,8 +150,13 @@ loss = tdt_training_loss(model, signal, signal_len, transcript, transcript_len, 
 merge(loras); model.save_to("merged.nemo")  # original architecture, original speed
 ```
 
-Lessons from use: freeze BatchNorm (small batches wreck its statistics); leave the prediction network frozen
-(it memorises a small dataset); LoRA matched or beat fine-tuning the whole encoder on held-out data.
+Lessons from use:
+- Freeze BatchNorm: with small batches, its running statistics get wrecked.
+- Leave the prediction network (the small decoder) frozen: with a small dataset it memorises sentences.
+- LoRA matched or beat fine-tuning the whole encoder on held-out data.
+
+Details: LoRA is applied to the encoder's attention and feed-forward layers (`linear_q/k/v/out`, `linear1/2`;
+192 layers in the 0.6B model, rank 16), and optionally to the joint network.
 `tests/test_lora.py` checks that the model is unchanged at start and that merge/unmerge are exact.
 
 ## License
