@@ -48,25 +48,28 @@ frames. Toy size (3 clips, 10 frames, 4 tokens): 750 Python steps vs 40. Interac
 
 ### The idea in plain terms
 
-**What the loss does.** To learn, the model needs a score that says how wrong it was. For speech, that score is
-filled into a table: one column per slice of audio, one row per word piece of the transcript. Each box in the
-table is filled using boxes to its left (earlier audio) and below it (earlier words). When the table is full,
-the top-right box gives the score.
+**1. What the loss does.** It is a score that tells the model how wrong it was. It is computed in a table:
+columns are pieces of audio, rows are pieces of words. Each box is filled from boxes to its left and below.
+The answer is in the top-right box.
 
-**Why the old way is slow.** NeMo's backup version fills the table one box at a time, with Python loops. Each
-box is a tiny bit of maths, but Python has to send every tiny bit to the GPU separately. Sending takes much
-longer than computing. A real batch has about 90,000 boxes, so the GPU spends most of its time waiting.
+<img src="docs/step1_table.svg" alt="A table: each box is filled from boxes to its left and below; the answer is top-right" width="420">
 
-**The trick.** Almost every box only needs boxes from columns to its left, which are already done. So
-`tdt_vec` fills a **whole column at once**, for every audio clip in the batch, in one GPU call. It loops only
-over columns.
+**2. Why the old version is slow.** It fills the boxes one by one. Each box is sent to the GPU separately, and
+sending takes longer than computing. A real batch has about 90,000 boxes.
 
-**The one tricky part.** Sometimes the model writes several word pieces in the same slice of audio. Then a box
-also needs the box right below it, in the same column. That looks like it needs a loop again. But it is the
-same pattern as a running total (1, 1+2, 1+2+3, ...), and PyTorch can compute a running total for a whole column
-in one call (`logcumsumexp`). So no loop is needed.
+<img src="docs/step2_old.svg" alt="The old version fills one box at a time" width="420">
 
-**Result.** About 375 steps instead of about 90,000 for a real batch, with exactly the same answer.
+**3. The trick.** Almost every box needs only finished columns on its left. So `tdt_vec` fills a whole column at
+once.
+
+<img src="docs/step3_new.svg" alt="tdt_vec fills a whole column at once" width="420">
+
+**4. The catch.** Sometimes a box also needs the box below it. That is the same pattern as a running total
+(1, 1+2, 1+2+3, ...), and PyTorch computes a running total for a whole column in one call.
+
+<img src="docs/step4_running_total.svg" alt="A box that needs the box below it is a running total" width="420">
+
+**5. Result.** About 375 steps instead of about 90,000, with exactly the same answer.
 
 ### Usage
 
