@@ -49,10 +49,10 @@ frames. Toy size (3 clips, 10 frames, 4 tokens): 750 Python steps vs 40. Interac
 ### The idea in plain terms
 
 **1. What the loss does.** It is a score that tells the model how wrong it was. It is computed in a table:
-columns are pieces of audio, rows are pieces of words. Each box is filled from boxes to its left and below.
+columns are pieces of audio, rows are pieces of words. Each box is computed from boxes to its left and below.
 The answer is in the top-right box.
 
-<img src="docs/step1_table.svg" alt="A table: each box is filled from boxes to its left and below; the answer is top-right" width="420">
+<img src="docs/step1_table.svg" alt="A table: each box is computed from boxes to its left and below; the answer is top-right" width="420">
 
 **2. Why the old version is slow.** It fills the boxes one by one. Each box is sent to the GPU separately, and
 sending takes longer than computing. A real batch has about 90,000 boxes.
