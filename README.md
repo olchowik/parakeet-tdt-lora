@@ -176,7 +176,14 @@ Combines one encoder frame with the prediction network's output and scores every
 </details>
 <details><summary><b>Next token + how far to jump</b></summary>
 
-Picks a word piece (8192 + blank) and how many 80 ms frames to skip (0–4). The jumps are what "TDT" (Token-and-Duration Transducer) adds, and why its loss is a table over all possible jumps (section 1).
+At every step the model makes two choices:
+
+- **What to write:** one word piece, for example "ala", or nothing (called "blank"). There are 8192 word pieces to choose from.
+- **How far to move forward in the audio:** 0 to 4 frames (one frame = 80 ms). Moving 0 means "stay here and write another piece".
+
+Example for "ala ma kota": write "ala" and move 3 frames, write "ma" and move 2, write "kota" and move 4, then on silence write nothing and move 4.
+
+Older models of this kind could only move 1 frame at a time. Moving several frames at once is what TDT (Token-and-Duration Transducer) adds, and it makes the model fast. During training nobody knows the right moves, so the loss adds up every possible way of moving through the audio: that is the table from section 1.
 
 </details>
 
