@@ -30,7 +30,7 @@ in the way:
    over my data took about 1 minute instead of about 45, and a full training run cost $1.15.
 2. **NeMo has no LoRA that keeps the model's shape.** With about 12 minutes of my voice, full fine-tuning memorised
    my sentences, so I needed LoRA. NeMo offers adapters, which add new blocks and change the architecture: the
-   [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) runtime my app uses can't load that. PEFT doesn't support NeMo models.
+   [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) runtime my app uses can't load that. [PEFT](https://github.com/huggingface/peft), Hugging Face's popular LoRA library, doesn't support NeMo models.
    → **`lora_parakeet.py`**: LoRA on existing linear layers, folded into the weights before saving, so the saved
    model is architecturally identical to the original and the app needs no changes.
 
@@ -135,6 +135,48 @@ LoRA only sits beside layers that already exist.
 model has exactly the same shape and size as the original, so the app runs it unchanged, at the same speed.
 
 <img src="docs/lora3_merge.svg" alt="W plus B times A gives W prime, the same size as W" width="440">
+
+### Where LoRA goes in Parakeet
+
+<img src="docs/parakeet_architecture.svg" alt="Parakeet TDT: encoder with 24 FastConformer layers, prediction network, joint network; LoRA layers in red, frozen parts in blue" width="560">
+
+Click a part to read what it does:
+
+<details><summary><b>Audio → Mel spectrogram → Subsampling ×8</b></summary>
+
+Turns 16 kHz sound into a picture of 128 frequency bands every 10 ms, then squeezes 8 of those into one 80 ms frame, so the layers above have less work. Unchanged.
+
+</details>
+<details><summary><b>Feed-forward ½ (×2 per layer) · trained with LoRA</b></summary>
+
+Two big linear layers (1024 → 4096 → 1024) that process each audio frame on its own. LoRA on `linear1` and `linear2`.
+
+</details>
+<details><summary><b>Self-attention · trained with LoRA</b></summary>
+
+Lets every frame look at every other frame and pick what matters (8 heads, relative positions). LoRA on `linear_q`, `linear_k`, `linear_v`, `linear_out`.
+
+</details>
+<details><summary><b>Convolution · BatchNorm frozen</b></summary>
+
+Looks only at nearby frames (kernel 9, about 0.7 s), good for short sounds. Its BatchNorm keeps running averages of the data; it stays frozen because small batches of whispers would distort them.
+
+</details>
+<details><summary><b>Prediction network · frozen</b></summary>
+
+A tiny language model (2 LSTM layers, 640) that remembers what was already written. It never hears the audio. Frozen, because with a few hundred sentences it would memorise them.
+
+</details>
+<details><summary><b>Joint network · trained with LoRA</b></summary>
+
+Combines one encoder frame with the prediction network's output and scores every possible next token. A small LoRA here (rank 8) gave my best version.
+
+</details>
+<details><summary><b>Next token + how far to jump</b></summary>
+
+Picks a word piece (8192 + blank) and how many 80 ms frames to skip (0–4). The jumps are what "TDT" (Token-and-Duration Transducer) adds, and why its loss is a table over all possible jumps (section 1).
+
+</details>
 
 ### Usage
 
