@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I whisper. My computer didn't understand me. Now it does.</title>
+<meta name="description" content="Speech recognition got half of my whispered words wrong. With 12 minutes of my voice, borrowed whispered audiobooks and a rewritten loss function, I brought it to one in eight, for about a dollar per training run.">
+<style>
+:root{color-scheme:dark;--bg:#0f1217;--alt:#141820;--box:#1a1e26;--fz:#17324d;--red:#ff5a66;--blue:#5aa9f0;--ink:#e8eaf0;--mute:#9aa1b2;--line:#2a2f3a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:18px/1.65 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:clamp(28px,5vw,64px) max(5vw,18px) 80px}
+.back{font-size:14px;color:var(--mute);margin:0 0 28px}
+a{color:var(--blue)}
+h1{font-size:clamp(34px,5.4vw,54px);line-height:1.05;margin:0 0 16px;text-wrap:balance}
+.lede{font-size:21px;color:var(--mute);margin:0 0 30px;text-wrap:pretty}
+h2{font-size:clamp(23px,3vw,30px);line-height:1.15;margin:52px 0 12px;text-wrap:balance}
+p{margin:0 0 16px}
+strong{color:#fff}
+ul{padding-left:22px;margin:0 0 18px} li{margin:6px 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px;margin:0 0 8px}
+.tile{background:var(--alt);border-radius:12px;padding:16px 18px}
+.tile b{display:block;white-space:nowrap;font-size:clamp(24px,3.4vw,32px);line-height:1.1;color:var(--red);font-variant-numeric:tabular-nums}
+.tile span{font-size:15px;color:var(--mute)}
+.bars{background:var(--alt);border-radius:12px;padding:18px 20px;margin:18px 0 10px}
+.bars h3{font-size:17px;margin:0 0 2px}
+.bars .sub{font-size:14px;color:var(--mute);margin:0 0 14px}
+.row{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;align-items:center;margin:10px 0}
+@media(max-width:520px){.row{grid-template-columns:1fr}}
+.row .nm{font-size:15px}
+.track{display:flex;flex-direction:column;gap:4px}
+.bar{height:22px;border-radius:0 4px 4px 0;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;min-width:44px}
+.bar.before{background:var(--fz);color:var(--ink)}
+.bar.after{background:var(--red);color:var(--bg)}
+.key{display:flex;gap:18px;font-size:14px;color:var(--mute);margin-top:8px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tw{overflow-x:auto;margin:8px 0 12px}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:14px}
+.note{font-size:14px;color:var(--mute)}
+.pull{font-size:clamp(22px,3vw,27px);line-height:1.3;border-left:3px solid var(--red);padding-left:18px;margin:26px 0}
+.end{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);font-size:16px;color:var(--mute)}
+</style></head><body><main>
+<p class="back"><a href="./" target="_top">← All explainers</a> · <a href="blog.html" target="_top">The whole story</a> · <a href="https://github.com/olchowik/parakeet-tdt-lora" target="_top">Code</a></p>
+
+<h1>I whisper. My computer didn't understand me. Now it does.</h1>
+<p class="lede">The best open speech models got half of my whispered words wrong. Five days, 12 minutes of my own voice and one rewritten loss function later, they get one word in eight wrong.</p>
+
+<div class="tiles">
+  <div class="tile"><b>1 in 2 → 1 in 8</b><span>words wrong when I whisper</span></div>
+  <div class="tile"><b>12 min</b><span>of my own recordings</span></div>
+  <div class="tile"><b>$1.15</b><span>for a full training run</span></div>
+</div>
+
+<h2>The problem</h2>
+<p>I dictate almost everything, in Polish and English, and I often whisper so I don't disturb anyone. Dictation tools are built for a clear, normal voice. On my whisper, Whisper large-v3 got <strong>47%</strong> of the words wrong and NVIDIA's Parakeet <strong>53%</strong>. In Polish it was 68%. That's not dictation, that's guessing.</p>
+
+<h2>The surprise</h2>
+<p>The models are not bad at whispering. On whispered ASMR audiobooks from YouTube they get only <strong>6–8%</strong> of the words wrong. What breaks them is an everyday whisper into a laptop microphone: about 30 dB quieter, with much more hiss and no voice pitch at all.</p>
+<p class="pull">Nobody whispers into a studio microphone. The hard case is the normal one.</p>
+
+<h2>What I did</h2>
+<ul>
+  <li><strong>Recorded 12 minutes of my own whispers</strong> in Polish and English, through my own dictation app.</li>
+  <li><strong>Borrowed 3 hours of whispered audiobooks</strong> of public-domain books, made them sound like my laptop mic, and had two models and my own ears check every clip against the book.</li>
+  <li><strong>Trained a small add-on (LoRA)</strong> on two open models: 11 million new numbers next to 600 million frozen ones.</li>
+  <li><strong>Everything runs offline</strong> in a push-to-talk app on my Mac. No audio leaves the computer.</li>
+</ul>
+
+<div class="bars" role="img" aria-label="Wrong words per 100 on my whisper. Whisper large-v3: 46.8 before, 14.4 after. Parakeet: 52.5 before, 12.2 after.">
+  <h3>Wrong words per 100, my whisper</h3>
+  <p class="sub">20 sentences never used in training, run the way the app runs them</p>
+  <div class="row"><div class="nm">Whisper large-v3</div><div class="track">
+    <div class="bar before" style="width:89%">46.8</div><div class="bar after" style="width:27.4%">14.4</div></div></div>
+  <div class="row"><div class="nm">NVIDIA Parakeet</div><div class="track">
+    <div class="bar before" style="width:100%">52.5</div><div class="bar after" style="width:23.2%">12.2</div></div></div>
+  <div class="key"><span><i style="background:var(--fz)"></i>off the shelf</span><span><i style="background:var(--red)"></i>with my training</span></div>
+</div>
+<p class="note">My normal voice got better too, not worse: 8.6 → 5.8 and 15.1 → 5.0.</p>
+
+<h2>The fix: training on a laptop</h2>
+<p>Training needs a loss: the score that tells the model how wrong it was. NVIDIA's training toolkit has a <strong>fast version of Parakeet's loss, but only for NVIDIA graphics cards</strong>. Not a big surprise from a company that sells them. <strong>Everywhere else, including a Mac, it falls back to slow Python loops</strong> that work through every combination one by one.</p>
+<p><strong>The fix turned out to be easy:</strong> I rewrote the loss to do all that work at once, <strong>on any hardware</strong>. It gives the same result, tested against NVIDIA's reference, and the <a href="https://github.com/olchowik/parakeet-tdt-lora" target="_top">code is open source</a>. On my MacBook (Apple M2, 16 GB):</p>
+<div class="tw"><table>
+<thead><tr><th></th><th>Slow built-in loss</th><th>My rewritten loss</th></tr></thead>
+<tbody>
+<tr><td><strong>Parakeet</strong> (0.6B)</td><td>many hours per training run</td><td><strong>roughly 30–60 minutes</strong> per training run</td></tr>
+<tr><td><strong>Whisper large-v3</strong> (1.6B)</td><td colspan="2">uses a different loss, so it doesn't need the fix, but 16 GB is tight: an overnight run with small batches</td></tr>
+</tbody></table></div>
+<p class="note">Estimates built on one measured number: 1.2 seconds per Parakeet training step on my Mac with the rewritten loss. In the cloud, the same rewrite cut a full Parakeet training run to $1.15.</p>
+<p>So a personal speech model no longer needs a lab: Parakeet can learn a new voice on the computer it runs on.</p>
+
+<h2>Why it matters</h2>
+<ul>
+  <li><strong>Quiet speech is everywhere:</strong> open offices, late nights, shared rooms, and people who can't raise their voice. Voice interfaces mostly ignore it.</li>
+  <li><strong>Personal models are cheap now:</strong> minutes of audio and about a dollar of compute.</li>
+  <li><strong>The catch:</strong> my models are tuned to me. On other people they are slightly worse than the originals. The next step is one model that is good at everyone's real-world whisper.</li>
+</ul>
+
+<p class="end">Want the details? <a href="blog.html" target="_top">The whole story</a> covers every experiment and lesson, and the <a href="./" target="_top">visual explainers</a> show how the training works.</p>
+</main></body></html>
