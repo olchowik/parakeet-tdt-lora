@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Teaching speech recognition my whisper: what worked, what didn't, and what I'd do first next time</title>
-<meta name="description" content="How I fine-tuned Whisper and NVIDIA Parakeet with LoRA to understand my whispered Polish and English: three training rounds, where to put LoRA, a slow TDT loss and how I fixed it, and an honest test of generality.">
+<meta name="description" content="How I fine-tuned Whisper and NVIDIA Parakeet with LoRA to understand my whispered Polish and English: three training rounds, where to put LoRA, a slow TDT loss and how I fixed it, and a test on other people.">
 <style>
 :root{color-scheme:dark;--bg:#0f1217;--alt:#141820;--box:#1a1e26;--ink:#e8eaf0;--muted:#9aa1b2;--line:#2a2f3a;--card:#1a1e26;--red:#ff5a66;--blue:#5aa9f0}
 *{box-sizing:border-box;min-width:0}
@@ -325,7 +325,7 @@ td strong{color:var(--red)}
 <li>Check that library versions match before blaming the library: a crash with no error message sent me down the wrong path.</li>
 </ul>
 <hr />
-<h2>5. Does it generalise? (The honest part)</h2>
+<h2>5. Does it generalise?</h2>
 <p>I held 4 YouTube readers out of a Parakeet retrain (round 3c) and tested every model on them and on FLEURS. These numbers come from a cloud evaluation, a different engine from the app, so they are good for comparison only:</p>
 <div class="tw"><table>
 <thead>
