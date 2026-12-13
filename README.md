@@ -1,11 +1,10 @@
 # parakeet-tdt-lora
 
-Small, tested tools for fine-tuning NVIDIA **Parakeet TDT** speech models (e.g. `nvidia/parakeet-tdt-0.6b-v3`):
+Two small, tested tools for fine-tuning NVIDIA **Parakeet TDT** speech models (e.g. `nvidia/parakeet-tdt-0.6b-v3`):
 
 1. **`tdt_vec.py`** — a vectorised pure-PyTorch **TDT (Token-and-Duration Transducer) loss**. Runs on CPU, CUDA
    and Apple Silicon (MPS). ~60 lines, no custom kernels.
-2. **`NUMBA_FIX.md`** — why NeMo's own fast (numba) TDT loss can segfault in the cloud, and a working install.
-3. **`lora_parakeet.py`** — a minimal **LoRA** for NeMo Parakeet that is **merged back before saving**, so the
+2. **`lora_parakeet.py`** — a minimal **LoRA** for NeMo Parakeet that is **merged back before saving**, so the
    saved model has the original architecture and runs unchanged in any runtime (e.g. C++ ports).
 
 Training data and models are private and not included.
@@ -13,20 +12,19 @@ Training data and models are private and not included.
 ## Why this exists
 
 I was fine-tuning Parakeet TDT 0.6B v3 to understand my own whispered Polish and English for a local Mac
-dictation app. The app runs Parakeet through a C++ port (NeMo-Speech.cpp), not through Python. Three problems got
+dictation app. The app runs Parakeet through a C++ port (NeMo-Speech.cpp), not through Python. Two problems got
 in the way:
 
-1. **NeMo's fast loss crashed.** On a rented cloud GPU, NeMo's default TDT loss (numba CUDA kernels) died with a
-   segfault and no traceback. The cause turned out to be two CUDA runtimes in one environment → `NUMBA_FIX.md`.
-2. **The fallback was unusably slow and expensive.** Until I found that cause, the only working option was
-   NeMo's pure-PyTorch TDT loss (`tdt_pytorch`): four nested Python loops over clip × frame × token × duration,
-   ~1.3 million tiny GPU ops per batch, ~42 s per batch. A cheaper GPU was exactly as slow as an H100: the GPU
-   was waiting for Python. One run hit its 3-hour limit inside the first epoch and saved nothing; the next hit
-   my cloud spending limit after half an epoch (~$19 for no model). I also wanted to train small experiments
-   on my MacBook, where numba CUDA kernels don't exist at all.
+1. **The loss was the bottleneck.** NeMo's fast TDT loss uses numba CUDA kernels. In my first cloud setup it
+   crashed (my own mistake: mismatched CUDA versions in the environment), so I fell back to NeMo's pure-PyTorch
+   TDT loss (`tdt_pytorch`): four nested Python loops over clip × frame × token × duration, ~1.3 million tiny GPU
+   ops per batch, ~42 s per batch. A cheaper GPU was exactly as slow as an H100: the GPU was waiting for Python.
+   One run hit its 3-hour limit inside the first epoch and saved nothing; the next hit my cloud spending limit
+   after half an epoch (~$19 for no model). I also wanted to run small experiments on my MacBook, where numba
+   CUDA kernels don't exist at all.
    → **`tdt_vec.py`**: a vectorised loss that runs anywhere PyTorch runs. The next full training run took
    ~1 min per epoch and cost $1.15.
-3. **NeMo has no LoRA that keeps the model's shape.** With ~12 minutes of my voice, full fine-tuning memorised
+2. **NeMo has no LoRA that keeps the model's shape.** With ~12 minutes of my voice, full fine-tuning memorised
    my sentences, so I needed LoRA. NeMo offers adapters, which add new blocks and change the architecture: the
    C++ runtime can't load that. PEFT doesn't support NeMo models.
    → **`lora_parakeet.py`**: LoRA on existing linear layers, folded into the weights before saving, so the saved
@@ -79,7 +77,7 @@ loss = -loglik.mean()
 
 - In our training run on an H100, switching from NeMo's `tdt_pytorch` to `tdt_vec` took an epoch from
   **~45 min to ~1 min**.
-- **On NVIDIA GPUs, NeMo's numba kernel is faster still** (~18 ms/batch, see `NUMBA_FIX.md`). `tdt_vec` is
+- **On NVIDIA GPUs, NeMo's numba kernel is faster still** (~18 ms/batch on an L4 in a correctly configured environment). `tdt_vec` is
   for where that doesn't run: CPU, Apple Silicon, or a broken CUDA setup.
 - In a full training step the loss is only part of the time, so gains over HF's vectorised loss are 1.1–1.8×.
 - **Precision:** in float32, HF's anti-diagonal version is more precise (relative gradient error ~2e-6 vs ~2e-4
@@ -92,12 +90,7 @@ loss = -loglik.mean()
   duration sets without 0 or 1 in our tests (see also
   [transformers#51468](https://github.com/huggingface/transformers/issues/51468)).
 
-## 2. NeMo's numba TDT loss segfault
-
-See [`NUMBA_FIX.md`](NUMBA_FIX.md): two CUDA runtimes in one environment (numba 0.61's bundled CUDA 12.4 next to
-a PyTorch built for CUDA 13). Fix: `pip install "numba-cuda[cu12]" "cuda-bindings>=12.9.8,<13"`, no numba pin.
-
-## 3. LoRA for Parakeet, merged before saving
+## 2. LoRA for Parakeet, merged before saving
 
 NeMo has adapters (extra blocks), not LoRA; PEFT doesn't support NeMo models. `lora_parakeet.py` wraps the
 encoder's attention and feed-forward linears (`linear_q/k/v/out`, `linear1/2`; 192 layers in the 0.6B model,
