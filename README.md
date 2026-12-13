@@ -15,18 +15,22 @@ I was fine-tuning Parakeet TDT 0.6B v3 to understand my own whispered Polish and
 dictation app. The app runs Parakeet through a C++ port (NeMo-Speech.cpp), not through Python. Two problems got
 in the way:
 
-1. **Training was far too slow and expensive.** To train, the model needs a "loss": a number that says how wrong
-   it is. NeMo has a fast version of this calculation, but in my cloud setup it crashed. The only other option
-   was NeMo's slow backup version, written as plain Python loops: it checks every clip, every moment of audio,
-   every word piece and every possible jump one by one. One batch of clips took about 42 seconds, and a cheaper
-   GPU was just as slow as an expensive one, because the GPU spent most of its time waiting for Python.
-   My first training run hit its 3-hour limit before finishing one pass over the data and saved nothing.
-   The second ran out of my cloud budget halfway through. About $19 was spent with no model to show for it.
-   I also wanted to try small experiments on my MacBook, where NeMo's fast version doesn't run at all.
+1. **Training was far too slow and expensive.** Parakeet is trained with the TDT (Token-and-Duration
+   Transducer) loss: the negative log-likelihood of the transcript, summed over every alignment path through a
+   T×U lattice (audio frames × transcript tokens), where each step emits a token or blank and also predicts how
+   many frames to skip (0–4). It is computed with a forward (alpha) recursion over the lattice. NeMo's default
+   implementation runs this recursion in numba CUDA kernels, but in my cloud setup it crashed. The only
+   alternative was NeMo's pure-PyTorch fallback (`tdt_pytorch`), which runs the recursion as four nested Python
+   loops over batch × frames × tokens × durations: about 1.3 million tiny GPU operations per batch, about 42 s
+   per batch. A cheaper GPU was just as slow as an H100, because the GPU spent most of its time waiting for
+   Python. My first training run hit its 3-hour limit before finishing one epoch and saved nothing; the second
+   ran out of my cloud budget halfway through. About $19 was spent with no model to show for it. I also wanted
+   to run small experiments on my MacBook, where numba CUDA kernels don't run at all.
 
-   → **`tdt_vec.py`** computes the same loss, but does the work for all clips and all word pieces at once
-   instead of one by one. It runs anywhere PyTorch runs (NVIDIA GPU, Apple Silicon, CPU). With it, one pass
-   over my data took about 1 minute instead of about 45, and a full training run cost $1.15.
+   → **`tdt_vec.py`** computes the same loss with a single loop over frames: each step updates all utterances
+   and all token positions at once as tensor operations, and the same-frame (duration-0) token chain is solved in
+   closed form with a cumulative log-sum-exp. It runs anywhere PyTorch runs (NVIDIA GPU, Apple Silicon, CPU).
+   With it, one epoch over my data took about 1 minute instead of about 45, and a full training run cost $1.15.
 2. **NeMo has no LoRA that keeps the model's shape.** With about 12 minutes of my voice, full fine-tuning memorised
    my sentences, so I needed LoRA. NeMo offers adapters, which add new blocks and change the architecture: the
    C++ runtime can't load that. PEFT doesn't support NeMo models.
