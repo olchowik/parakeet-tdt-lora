@@ -159,9 +159,9 @@ Example: an "s" shows up as a bright patch high up; a vowel like "a" shows up as
 </details>
 <details><summary><b>Subsampling ×8 · unchanged</b></summary>
 
-<img src="docs/arch_subsampling.svg" alt="8 columns of 10 ms become one 80 ms frame" width="520">
+<img src="docs/arch_subsampling.svg" alt="16 spectrogram columns are mixed by conv layers into two 80 ms frames" width="640">
 
-Squeezes 8 columns of the picture into one, so one frame = 80 ms instead of 10 ms.
+Squeezes 8 columns of the picture into one, so one frame = 80 ms instead of 10 ms. It is not a simple join: a few small learned convolution layers mix the 8 columns into 1024 numbers. After this step the rows no longer mean pitch; they are features the model learned.
 
 Example: 1 second of speech = 100 columns → about 13 frames. Fewer frames means the 24 layers above have much less work.
 
