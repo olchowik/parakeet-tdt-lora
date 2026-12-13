@@ -48,58 +48,25 @@ frames. Toy size (3 clips, 10 frames, 4 tokens): 750 Python steps vs 40. Interac
 
 ### The idea in plain terms
 
-**The table.** Computing the TDT loss is dynamic programming, like the edit-distance table you may know from an
-algorithms course. The table has one column per audio frame (`t`) and one row per transcript token (`u`).
-Cell `alpha[t][u]` holds the probability that the model has listened to the first `t` frames and written the
-first `u` tokens. Fill the table, read the top-right cell, and you have the probability of the correct
-transcript. The loss is minus its logarithm.
+**What the loss does.** To learn, the model needs a score that says how wrong it was. For speech, that score is
+filled into a table: one column per slice of audio, one row per word piece of the transcript. Each box in the
+table is filled using boxes to its left (earlier audio) and below it (earlier words). When the table is full,
+the top-right box gives the score.
 
-**How a cell is filled.** A cell adds up contributions from cells it can be reached from. At each step the
-model either:
-- writes nothing ("blank") and skips 1–4 frames forward: an arrow from the same row, a few columns to the left;
-- writes the next token and skips 0–4 frames forward: an arrow from one row lower, zero to four columns to the left.
+**Why the old way is slow.** NeMo's backup version fills the table one box at a time, with Python loops. Each
+box is a tiny bit of maths, but Python has to send every tiny bit to the GPU separately. Sending takes much
+longer than computing. A real batch has about 90,000 boxes, so the GPU spends most of its time waiting.
 
-**Why NeMo's fallback is slow.** It fills the table exactly like the textbook: four nested Python loops (clip in
-the batch → frame → token → skip length), one small addition per iteration. The maths is tiny, but every Python
-iteration launches separate small GPU operations, and launching costs far more than computing. A real batch has
-about 90,000 iterations, so the GPU sits idle waiting for Python.
+**The trick.** Almost every box only needs boxes from columns to its left, which are already done. So
+`tdt_vec` fills a **whole column at once**, for every audio clip in the batch, in one GPU call. It loops only
+over columns.
 
-**The observation.** Look at what a column needs. Almost every arrow comes from columns to the left, which are
-already finished. So a whole column, for every clip in the batch, can be computed at once with tensor
-operations instead of loops over clips and tokens. Only the loop over columns (frames) remains.
+**The one tricky part.** Sometimes the model writes several word pieces in the same slice of audio. Then a box
+also needs the box right below it, in the same column. That looks like it needs a loop again. But it is the
+same pattern as a running total (1, 1+2, 1+2+3, ...), and PyTorch can compute a running total for a whole column
+in one call (`logcumsumexp`). So no loop is needed.
 
-**The one catch: skip 0.** "Write a token and skip 0 frames" is an arrow that goes straight up inside the same
-column. So in column `t`, each cell needs the cell just below it, which is a sequential chain again:
-
-```
-alpha[u] = c[u] + w[u-1] * alpha[u-1]
-```
-
-Here `c[u]` is everything that arrived from earlier columns, and `w[u-1]` is the probability of that upward step.
-
-**Removing the chain with prefix sums.** Unroll the recurrence:
-
-```
-alpha[u] = sum over k <= u of  c[k] * (w[k] * w[k+1] * ... * w[u-1])
-```
-
-With the prefix product `P[u] = w[0] * w[1] * ... * w[u-1]`, this becomes
-
-```
-alpha[u] = P[u] * sum over k <= u of ( c[k] / P[k] )
-```
-
-which is just a **prefix product** and a **prefix sum**, and PyTorch computes both for a whole tensor in one call.
-In practice everything is stored as logarithms (to avoid underflow): products become sums (`cumsum`), and sums of
-probabilities become `logcumsumexp`. That gives the single line in the code:
-
-```
-alpha_t = W + logcumsumexp(c_t - W),   W = cumsum(log w)
-```
-
-**Result.** One Python loop over frames, and inside it only a few tensor operations: about 375 steps for a real
-batch instead of about 90,000. Gradients come for free from PyTorch's autograd, so there is no hand-written
-backward pass.
+**Result.** About 375 steps instead of about 90,000 for a real batch, with exactly the same answer.
 
 ### Usage
 
