@@ -32,38 +32,6 @@ td strong{color:var(--red)}
 <p class="byline"><em>December 2026 · SoloFlow, a push-to-talk dictation app for Mac</em></p>
 <p>I dictate almost everything, in Polish and English, and I often whisper so I don't disturb anyone. Off-the-shelf speech models got about <strong>half the words</strong> of my whisper wrong. Over five days I built a local Mac dictation app, fine-tuned two open models on my voice, and brought that down to <strong>about 1 word in 8</strong>. Along the way I found a training bottleneck that made one model about 45× slower and more expensive than it needed to be, and I learned the step I should have taken first.</p>
 <h2>TL;DR</h2>
-<div class="tw"><table>
-<thead>
-<tr>
-<th>Model (on my Mac, as the app runs it)</th>
-<th>My whisper</th>
-<th>My normal voice</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Whisper large-v3, untrained</td>
-<td>46.8</td>
-<td>8.6</td>
-</tr>
-<tr>
-<td><strong>Whisper, my LoRA (round 3)</strong></td>
-<td><strong>14.4</strong></td>
-<td>5.8</td>
-</tr>
-<tr>
-<td>Parakeet TDT 0.6B v3, untrained</td>
-<td>52.5</td>
-<td>15.1</td>
-</tr>
-<tr>
-<td><strong>Parakeet, my LoRA (round 2)</strong></td>
-<td><strong>12.2</strong></td>
-<td>5.0</td>
-</tr>
-</tbody>
-</table></div>
-<p><em>Word error rate (wrong words per 100), on 20 sentences (12 PL, 8 EN, 139 words) never used in training. With 139 words, 1 word ≈ 0.7 points, so differences under about 3 points are ties.</em></p>
 <figure class="chart"><div class="viz-root" id="werviz">
 <style>
 #werviz { --s1:#257de0; --s2:#f47230; --vt:var(--ink,#191919); --vm:var(--muted,#666); --vl:var(--line,#e3e1dc); max-width:720px; position:relative; }
