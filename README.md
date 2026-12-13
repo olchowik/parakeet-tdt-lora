@@ -144,34 +144,65 @@ model has exactly the same shape and size as the original, so the app runs it un
 
 Click a part to read what it does:
 
-<details><summary><b>Audio → Mel spectrogram → Subsampling ×8</b></summary>
+<details><summary><b>Audio → Mel spectrogram · unchanged</b></summary>
 
-Turns 16 kHz sound into a picture of 128 frequency bands every 10 ms, then squeezes 8 of those into one 80 ms frame, so the layers above have less work. Unchanged.
+The model doesn't work on raw sound. It first turns the sound into a picture:
+
+- **across:** time, one column every 10 ms;
+- **up:** pitch, in 128 bands, with more detail for low pitches (like human hearing);
+- **brightness:** how loud that pitch is at that moment.
+
+Example: an "s" shows up as a bright patch high up; a vowel like "a" shows up as stripes lower down. A whisper has almost no stripes, because there is no voice in it, only breath. That is one reason whispers are hard.
 
 </details>
-<details><summary><b>Feed-forward ½ (×2 per layer) · trained with LoRA</b></summary>
+<details><summary><b>Subsampling ×8 · unchanged</b></summary>
 
-Two big linear layers (1024 → 4096 → 1024) that process each audio frame on its own. LoRA on `linear1` and `linear2`.
+Squeezes 8 columns of the picture into one, so one frame = 80 ms instead of 10 ms.
+
+Example: 1 second of speech = 100 columns → about 13 frames. Fewer frames means the 24 layers above have much less work.
+
+</details>
+<details><summary><b>Feed-forward ½, twice in each layer · trained with LoRA</b></summary>
+
+Looks at **one frame at a time** and transforms it, without looking at its neighbours. Two big layers: the frame (1024 numbers) is spread out to 4096 numbers and squeezed back to 1024.
+
+Think of it as: "these sound features" → "this sounds a bit like an a, or an o". Each of the 24 layers has two of these, one at the start and one at the end, each added at half strength (hence ½).
+
+LoRA on: `linear1`, `linear2`.
 
 </details>
 <details><summary><b>Self-attention · trained with LoRA</b></summary>
 
-Lets every frame look at every other frame and pick what matters (8 heads, relative positions). LoRA on `linear_q`, `linear_k`, `linear_v`, `linear_out`.
+Lets **every frame look at every other frame** and decide which ones matter for it.
+
+Example: to tell "kota" from "kosa", the frame at the middle sound can look at the frames around it and at the rest of the word. The 8 "heads" are 8 such looks done at the same time, each free to focus on something different. The model knows how far apart two frames are, not their absolute position.
+
+LoRA on: `linear_q`, `linear_k`, `linear_v`, `linear_out` (the parts that decide who looks at whom and what gets passed on).
 
 </details>
-<details><summary><b>Convolution · BatchNorm frozen</b></summary>
+<details><summary><b>Convolution · its BatchNorm frozen</b></summary>
 
-Looks only at nearby frames (kernel 9, about 0.7 s), good for short sounds. Its BatchNorm keeps running averages of the data; it stays frozen because small batches of whispers would distort them.
+Looks only at **close neighbours**: 9 frames, about 0.7 s around each frame. Good for short local patterns, like where a syllable starts and ends.
+
+It contains a BatchNorm: it remembers the average and spread of the numbers it saw during NVIDIA's training (thousands of hours of speech) and uses them to rescale. I kept it frozen: in my training each batch had only 4–8 quiet whispers, and updating those averages from so little data would break the model.
 
 </details>
 <details><summary><b>Prediction network · frozen</b></summary>
 
-A tiny language model (2 LSTM layers, 640) that remembers what was already written. It never hears the audio. Frozen, because with a few hundred sentences it would memorise them.
+A tiny language model: it remembers **what has been written so far** and suggests what may come next. It never hears the audio.
+
+Example: after "ala ma", it expects "kota" more than "kosa".
+
+I kept it frozen: with only a few hundred training sentences, it would simply learn those sentences by heart.
 
 </details>
 <details><summary><b>Joint network · trained with LoRA</b></summary>
 
-Combines one encoder frame with the prediction network's output and scores every possible next token. A small LoRA here (rank 8) gave my best version.
+Puts the two sides together: **"what I hear now"** (one encoder frame) + **"what I have written"** (the prediction network). From that it scores every possible next word piece and every possible jump.
+
+Example: it hears something like "ko…" and has already written "ala ma", so "kota" gets the highest score.
+
+A small LoRA here (rank 8) helped my best version a little.
 
 </details>
 <details><summary><b>Next token + how far to jump</b></summary>
