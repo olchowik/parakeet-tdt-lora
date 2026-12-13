@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teaching speech recognition my whisper: what worked, what didn't, and what I'd do first next time</title>
+<meta name="description" content="How I fine-tuned Whisper and NVIDIA Parakeet with LoRA to understand my whispered Polish and English: three training rounds, where to put LoRA, a slow TDT loss and how I fixed it, and an honest test of generality.">
+<style>
+:root{color-scheme:dark;--bg:#0f1217;--alt:#141820;--box:#1a1e26;--ink:#e8eaf0;--muted:#9aa1b2;--line:#2a2f3a;--card:#1a1e26;--red:#ff5a66;--blue:#5aa9f0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.65 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:clamp(28px,5vw,64px) max(5vw,18px) 80px}
+h1{font-size:clamp(30px,4.6vw,44px);line-height:1.1;margin:0 0 12px;text-wrap:balance}
+h2{font-size:clamp(22px,2.8vw,28px);line-height:1.2;margin:48px 0 12px;text-wrap:balance}
+p,li{color:var(--ink)}
+p{margin:0 0 14px}
+ul,ol{padding-left:22px;margin:0 0 16px} li{margin:4px 0}
+em{color:var(--muted)}
+strong{color:#fff}
+a{color:var(--blue)}
+hr{border:0;border-top:1px solid var(--line);margin:40px 0}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;background:var(--box);padding:1px 5px;border-radius:4px}
+.tw{overflow-x:auto;margin:8px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:14px}
+td strong{color:var(--red)}
+.chart{margin:22px 0 26px;background:var(--alt);border-radius:12px;padding:18px}
+.byline{color:var(--muted);margin-bottom:28px}
+.back{font-size:14px;color:var(--muted)}
+</style></head><body><main>
+<p class="back"><a href="./">← Visual explainers</a> · <a href="https://github.com/olchowik/parakeet-tdt-lora">Code on GitHub</a></p>
+<h1>Teaching speech recognition my whisper: what worked, what didn't, and what I'd do first next time</h1>
+<p class="byline"><em>December 2026 · SoloFlow, a push-to-talk dictation app for Mac</em></p>
+<p>I dictate almost everything, in Polish and English, and I often whisper so I don't disturb anyone. Off-the-shelf speech models got about <strong>half the words</strong> of my whisper wrong. Over five days I built a local Mac dictation app, fine-tuned two open models on my voice, and brought that down to <strong>about 1 word in 8</strong>. Along the way I found a training bottleneck that made one model about 45× slower and more expensive than it needed to be, and I learned the step I should have taken first.</p>
+<h2>TL;DR</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Model (on my Mac, as the app runs it)</th>
+<th>My whisper</th>
+<th>My normal voice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Whisper large-v3, untrained</td>
+<td>46.8</td>
+<td>8.6</td>
+</tr>
+<tr>
+<td><strong>Whisper, my LoRA (round 3)</strong></td>
+<td><strong>14.4</strong></td>
+<td>5.8</td>
+</tr>
+<tr>
+<td>Parakeet TDT 0.6B v3, untrained</td>
+<td>52.5</td>
+<td>15.1</td>
+</tr>
+<tr>
+<td><strong>Parakeet, my LoRA (round 2)</strong></td>
+<td><strong>12.2</strong></td>
+<td>5.0</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>Word error rate (wrong words per 100), on 20 sentences (12 PL, 8 EN, 139 words) never used in training. With 139 words, 1 word ≈ 0.7 points, so differences under about 3 points are ties.</em></p>
+<figure class="chart"><div class="viz-root" id="werviz">
+<style>
+#werviz { --s1:#257de0; --s2:#f47230; --vt:var(--ink,#191919); --vm:var(--muted,#666); --vl:var(--line,#e3e1dc); max-width:720px; position:relative; }
+@media (prefers-color-scheme: dark) { #werviz { --s1:#338ced; --s2:#e76624; } }
+#werviz .vh { font-weight:600; margin:0 0 2px; }
+#werviz .vsub { color:var(--vm); font-size:13px; margin:0 0 10px; }
+#werviz .vtop { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+#werviz .seg button { font:inherit; font-size:13px; padding:3px 10px; border:1px solid var(--vl); background:transparent; color:var(--vm); cursor:pointer; }
+#werviz .seg button:first-child { border-radius:6px 0 0 6px; } #werviz .seg button:last-child { border-radius:0 6px 6px 0; border-left:0; }
+#werviz .seg button.on { color:var(--vt); background:var(--vl); }
+#werviz .leg { display:flex; gap:14px; font-size:13px; color:var(--vt); }
+#werviz .leg i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+#werviz svg { width:100%; height:auto; display:block; overflow:visible; }
+#werviz svg text { fill:var(--vm); font-size:12px; }
+#werviz svg .val { fill:var(--vt); font-size:12px; font-weight:600; }
+#werviz .tip { position:absolute; pointer-events:none; background:var(--card,#fff); color:var(--vt); border:1px solid var(--vl); border-radius:6px; padding:6px 9px; font-size:12.5px; box-shadow:0 2px 8px rgba(0,0,0,.12); display:none; white-space:nowrap; }
+#werviz .vnote { color:var(--vm); font-size:12.5px; margin:6px 0 0; }
+#werviz table { font-size:13px; margin-top:6px; }
+</style>
+<p class="vh">Wrong words per 100, by training round (lower is better)</p>
+<p class="vsub">20 sentences never used in training (12 PL, 8 EN, 139 words), on my Mac, the way the app runs.</p>
+<div class="vtop">
+  <div class="seg" role="group" aria-label="Test set"><button class="on" data-k="w">My whisper</button><button data-k="n">My normal voice</button></div>
+  <div class="leg"><span><i style="background:var(--s1)"></i>Whisper large-v3</span><span><i style="background:var(--s2)"></i>Parakeet TDT 0.6B v3</span></div>
+</div>
+<svg viewBox="0 0 720 300" role="img" aria-label="Grouped bar chart of word error rate by training round"></svg>
+<div class="tip"></div>
+<p class="vnote">1 word ≈ 0.7 points, so differences under about 3 points are ties. Round 3 Parakeet = encoder + joint LoRA.</p>
+<details><summary class="small muted">Table view</summary>
+<div class="tw"><table><tr><th>Round</th><th class="num">Whisper · whisper</th><th class="num">Parakeet · whisper</th><th class="num">Whisper · normal</th><th class="num">Parakeet · normal</th></tr>
+<tr><td>Untrained</td><td class="num">46.8</td><td class="num">52.5</td><td class="num">8.6</td><td class="num">15.1</td></tr>
+<tr><td>Round 1 · PL whispers</td><td class="num">15.8</td><td class="num">21.6</td><td class="num">3.6</td><td class="num">5.0</td></tr>
+<tr><td>Round 2 · + EN, normal voice, low-freq masking</td><td class="num">18.7</td><td class="num">12.2</td><td class="num">2.2</td><td class="num">5.0</td></tr>
+<tr><td>Round 3 · + 3 h YouTube whispers</td><td class="num">14.4</td><td class="num">12.9</td><td class="num">5.8</td><td class="num">5.8</td></tr></table></div></details>
+<script>
+(function(){
+  const root=document.getElementById('werviz'), svg=root.querySelector('svg'), tip=root.querySelector('.tip');
+  const rounds=[['Untrained',''],['Round 1','PL whispers'],['Round 2','+ EN, normal, masking'],['Round 3','+ 3 h YouTube']];
+  const D={w:[[46.8,52.5],[15.8,21.6],[18.7,12.2],[14.4,12.9]], n:[[8.6,15.1],[3.6,5.0],[2.2,5.0],[5.8,5.8]]};
+  const names=['Whisper','Parakeet'], cols=['var(--s1)','var(--s2)'];
+  const W=720,H=300,L=40,R=10,T=18,B=48, pw=W-L-R, ph=H-T-B, NS='http://www.w3.org/2000/svg';
+  const el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;svg.appendChild(e);return e;};
+  function draw(k){
+    svg.innerHTML=''; const max=k==='w'?60:16, step=k==='w'?10:4, y=v=>T+ph-(v/max)*ph;
+    for(let v=0;v<=max;v+=step){ el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'var(--vl)','stroke-width':1}); el('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},v); }
+    const gw=pw/rounds.length, bw=Math.min(44,gw*0.3), gap=2;
+    rounds.forEach((r,i)=>{
+      const cx=L+gw*i+gw/2;
+      el('text',{x:cx,y:H-B+18,'text-anchor':'middle',style:'fill:var(--vt)'},r[0]);
+      if(r[1]) el('text',{x:cx,y:H-B+34,'text-anchor':'middle'},r[1]);
+      D[k][i].forEach((v,j)=>{
+        const x=cx+(j===0?-bw-gap/2:gap/2), h=y(0)-y(v), rr=Math.min(4,h/2);
+        el('path',{d:`M${x},${y(0)}V${y(v)+rr}Q${x},${y(v)} ${x+rr},${y(v)}H${x+bw-rr}Q${x+bw},${y(v)} ${x+bw},${y(v)+rr}V${y(0)}Z`,fill:cols[j]});
+        el('text',{x:x+bw/2,y:y(v)-5,'text-anchor':'middle',class:'val'},v.toFixed(1));
+        const hit=el('rect',{x:x-3,y:T,width:bw+6,height:ph,fill:'transparent'});
+        hit.addEventListener('mousemove',ev=>{const b=root.getBoundingClientRect();tip.style.display='block';tip.innerHTML=`<b>${names[j]}</b> · ${r[0]}<br>${v.toFixed(1)} wrong words per 100 (${k==='w'?'my whisper':'my normal voice'})`;tip.style.left=(ev.clientX-b.left+12)+'px';tip.style.top=(ev.clientY-b.top-10)+'px';});
+        hit.addEventListener('mouseleave',()=>tip.style.display='none');
+      });
+    });
+    el('line',{x1:L,x2:W-R,y1:y(0),y2:y(0),stroke:'var(--vm)','stroke-width':1});
+  }
+  root.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{root.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));draw(b.dataset.k);}));
+  draw('w');
+})();
+</script>
+</div>
+</figure>
+<ul>
+<li><strong>It was mostly a Polish problem:</strong> untrained Whisper got 68% of my Polish whispered words wrong, but only 17% of English ones.</li>
+<li><strong>3–4× fewer errors</strong> on my whisper, with <strong>12 minutes</strong> of my own recordings and about 3 hours of public-domain whispered audiobooks.</li>
+<li>The total cloud bill was about <strong>$50</strong>. Roughly $19 of that bought nothing, because of one slow loss function.</li>
+<li><strong>The trade-off:</strong> the models now fit me, not "whispering in general". The untrained models are still better for other people.</li>
+</ul>
+<hr />
+<h2>0. The step I should have started with: is whisper itself the problem?</h2>
+<p>I began by recording my own whispers and training on them. Only at the very end did I test the models on <strong>other people's</strong> whispers: 73 minutes of ASMR readers on YouTube, plus Google's FLEURS read speech as a sanity check. That test reframed the whole project:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Untrained model</th>
+<th>Strangers' whispers (ASMR)</th>
+<th>My whisper</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Whisper large-v3</td>
+<td><strong>6.0</strong></td>
+<td>46.8</td>
+</tr>
+<tr>
+<td>Parakeet v3</td>
+<td><strong>7.5</strong></td>
+<td>52.5</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Untrained models already understand clear whispers well.</strong> What they fail on is <em>my</em> whisper, recorded on a laptop mic. I measured the difference:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>ASMR whisper</th>
+<th>My whisper</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Speech level</td>
+<td>−32 dBFS</td>
+<td>−64 dBFS</td>
+</tr>
+<tr>
+<td>Speech above background noise</td>
+<td>38 dB</td>
+<td>18 dB</td>
+</tr>
+<tr>
+<td>Energy above 3 kHz (hiss)</td>
+<td>7%</td>
+<td>40%</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>(The ASMR numbers come from a cloud evaluation, my whisper from the app's engine on my Mac. The gap, 6 vs 47, is far larger than any engine difference, so the conclusion holds.)</em></p>
+<p>So my real problem was <strong>"quiet, hissy, far-from-mic speech with no voice pitch"</strong>, not "whisper".</p>
+<p>Had I run this 20-minute test on day one, I'd have:</p>
+<ul>
+<li>put more effort into the audio path (mic gain, noise, the app's own sounds) before training;</li>
+<li>known from the start that the training data had to look like <em>my</em> microphone, not just "whispered";</li>
+<li>had a test of generality to protect from the beginning.</li>
+</ul>
+<p><strong>Lesson: before you fine-tune, find out <em>where</em> the base model fails, on data that isn't yours.</strong></p>
+<hr />
+<h2>1. The app and the data</h2>
+<p><strong>SoloFlow</strong> is a push-to-talk dictation app for Mac (hold right Option, speak, release, and the text appears). It runs fully locally on whisper.cpp and NeMo-Speech.cpp. It also has a speaker filter, so it types only <em>my</em> voice.</p>
+<p><strong>Fixing the audio before the model:</strong></p>
+<ul>
+<li>I found the app's own start beep inside the recordings. It was confusing the models, so I removed it.</li>
+<li>I boost quiet recordings before transcription, which helps whispers.</li>
+</ul>
+<p><strong>Data I recorded:</strong> 180 whispered takes (about 12 min, PL + EN) and the same sentences in my normal voice, recorded through the app itself. Every 10th sentence of the recording list (20 sentences) is never trained on: that's the test set. (My first test set, 35 recordings of only 10 sentences, turned out to be too repetitive and 2 of its sentences had leaked into training, so I stopped trusting it. I still mention it below where it disagrees.)</p>
+<p><strong>Data I borrowed:</strong> ASMR channels whisper-read public-domain books for hours. I matched 16 videos (12 readers, 7 PL / 5 EN) to free texts on Wolne Lektury, Polona and Project Gutenberg. Then I cut and checked the clips automatically:</p>
+<ul>
+<li>A speech model gives a time for every word, aligned to the book. The audio is cut only at pauses.</li>
+<li><strong>Two models</strong> listen to every clip:<ul>
+<li>if both agree with the book → keep the clip;</li>
+<li>if both hear the <em>same different</em> word → the reader changed the text, so correct the label;</li>
+<li>otherwise → I listen myself (30% of clips, at 2× speed).</li>
+</ul>
+</li>
+<li><strong>Result: 879 clips, 3 h 19 min.</strong> Readers change books more than you'd expect ("cesarz" for "monarcha").</li>
+</ul>
+<p><strong>What I didn't use:</strong> ElevenLabs "[whispers]". Measured, it had <em>more</em> voice pitch than my normal voice, and an untrained model read it almost perfectly. It's a soft voice, not a whisper.</p>
+<hr />
+<h2>2. Training: three rounds, two model families</h2>
+<p>I fine-tuned with <strong>LoRA</strong>: the base model is frozen and only a small low-rank correction is learned. All training ran on Modal (rented H100/L40S).</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Round</th>
+<th>Data</th>
+<th>What happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Polish whispers only</td>
+<td>Polish much better; <strong>Parakeet forgot English</strong> (EN errors 24 → 56)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>+ English whispers, + normal voice as "insurance", + low-frequency masking</td>
+<td>English recovered, normal voice kept. <strong>Parakeet round 2 is still my best on whispers (12.2)</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td>+ 3 h of YouTube whispers, made to sound like my laptop mic</td>
+<td>Whisper: 18.7 → 14.4 on whispers, but normal voice 2.2 → 5.8, and on the old test set it looked worse (21.4 → 28.8). Parakeet: tied with round 2</td>
+</tr>
+</tbody>
+</table></div>
+<p>So rounds 2 and 3 are roughly equal within my test's noise; both are in the app and daily use decides. Round 3's clearer win is generality (section 5).</p>
+<p>Things that mattered:</p>
+<ul>
+<li><strong>Low-frequency masking</strong>, an idea from whispered-speech research papers: hide the bottom of the spectrogram in some training examples, since whispers have no voiced low frequencies. In round 2 it beat the same run without masking in 7 of 8 epochs (old test set, cloud).</li>
+<li><strong>Making borrowed data look like mine:</strong> for YouTube clips I cut the bass, then added noise taken from the silent parts of <em>my</em> recordings at 12–24 dB SNR.</li>
+<li><strong>More epochs made it worse.</strong> With little data, both models start memorising after 2–4 passes, so I pick the epoch on held-out data.</li>
+</ul>
+<hr />
+<h2>3. Where to put LoRA: encoder, decoder, or both?</h2>
+<p>Both models have an <strong>encoder</strong> that <em>listens</em> and a part that <em>writes</em>.</p>
+<p><strong>Whisper (encoder–decoder transformer).</strong> In round 1 (Polish whispers only) I compared LoRA on the encoder only with LoRA on encoder + decoder. "r8/r16" is the LoRA rank, i.e. the size of the correction. Old test set, cloud:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>LoRA on</th>
+<th>Language forced</th>
+<th>Language auto-detected (how the app runs)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Encoder + decoder (r8)</td>
+<td><strong>24.1</strong></td>
+<td>25.2, jumpy (25–47 across epochs)</td>
+</tr>
+<tr>
+<td>Encoder only (r16)</td>
+<td>26.8</td>
+<td><strong>26.5, stable</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Training the decoder on Polish-only data taught it to "think in Polish" and broke language detection for English. The encoder only listens, so language detection stayed intact. I first chose encoder + decoder because I had evaluated with the language forced. <strong>Lesson: evaluate the way the product actually runs.</strong> In round 2, mixing in English fixed auto-detection for encoder + decoder too, and I kept that setup.</p>
+<p><strong>Parakeet (TDT transducer).</strong> Its writing side has two small parts:</p>
+<ul>
+<li>a <strong>decoder</strong> (prediction network) — a tiny language model over the text written so far;</li>
+<li>a <strong>joint</strong> network that combines "what I hear" with "what I've written".</li>
+</ul>
+<p>I deliberately <strong>did not train the decoder</strong>: with a few hundred sentences it would memorise them. I compared:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>LoRA on</th>
+<th>My whisper</th>
+<th>PL</th>
+<th>EN</th>
+<th>Normal voice</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Encoder (r16)</td>
+<td>13.7</td>
+<td>12.3</td>
+<td>15.5</td>
+<td>6.5</td>
+</tr>
+<tr>
+<td><strong>Encoder + joint (r16 + r8)</strong></td>
+<td><strong>12.9</strong></td>
+<td>12.3</td>
+<td>13.8</td>
+<td>5.8</td>
+</tr>
+</tbody>
+</table></div>
+<p>The joint helps a little: 1 word on my test, so treat it as a tie, not a result. In round 1 I also compared <strong>LoRA vs fine-tuning the whole encoder</strong> (609M weights): LoRA was as good or better (held-out sentences 21.0 vs 22.2; old test set 37.3 vs 42.2), while training 11M weights instead of 609M. Full fine-tuning memorised my sentences.</p>
+<p><strong>NeMo has no LoRA, so I wrote one</strong> (about 15 lines):</p>
+<ul>
+<li>wrap each attention and feed-forward linear layer as <code>W(x) + scale·B(A(x))</code>, with B starting at zero;</li>
+<li><strong>merge B·A into W before saving</strong>, so the file has exactly the original architecture and the C++ engine runs it unchanged;</li>
+<li>one gotcha: <strong>freeze BatchNorm</strong>, or 4–8-clip batches wreck its statistics.</li>
+</ul>
+<hr />
+<h2>4. The loss function that made training slow and expensive</h2>
+<p>Parakeet round 3 was my most expensive failure:</p>
+<ul>
+<li>the first run hit the 3-hour limit inside epoch 1 and saved nothing (about $14);</li>
+<li>the retry hit my $20 cloud spending limit after half an epoch.</li>
+</ul>
+<p>A <strong>cheaper L40S was exactly as slow as an H100</strong>, which meant the GPU wasn't the bottleneck.</p>
+<p><strong>The cause.</strong> Parakeet uses the TDT (token-and-duration transducer) loss:</p>
+<ul>
+<li>For every frame <em>t</em> and token position <em>u</em>, the model may emit a token or blank <strong>and jump 0–4 frames ahead</strong>. The loss sums the probability of all paths through a T×U lattice.</li>
+<li>NeMo's fast implementation (numba CUDA kernels) <strong>crashed with a segfault and no traceback</strong> in my cloud setup, so I had switched to NeMo's pure-PyTorch fallback.</li>
+<li>That fallback is <strong>four nested Python loops</strong> (clip × frame × token × duration): about 1.3 million tiny GPU operations per batch, <strong>about 42 s per batch</strong>, with the GPU mostly waiting for Python.</li>
+<li>Cost grows with T×U, so 20 s clips were about 11× slower than 6 s ones.</li>
+</ul>
+<p><strong>Fix 1 — I vectorised it (<code>tdt_vec</code>):</strong></p>
+<ul>
+<li>loop over frames only, and compute all clips and all token positions at once;</li>
+<li>the awkward part is <strong>duration-0 arcs</strong>: emitting several tokens in the same frame, a chain along <em>u</em>. I solved that chain in closed form with a cumulative log-sum-exp instead of a loop.</li>
+<li><strong>Correctness:</strong> it matches NeMo's reference to 7·10⁻⁵ (loss) and 3·10⁻⁵ (gradients). I tested it on 9 duration sets, including edge cases where some frames are unreachable (that's where I found and fixed my own NaN bug), with float64 gradcheck, CPU and Apple GPU.</li>
+<li><strong>Speed:</strong> forward 0.13 s vs 1.54 s; backward 0.15 s vs 8.5 s.</li>
+<li><strong>Result:</strong> an epoch went from <strong>about 45 min to about 1 min</strong> on an H100. (The fair comparison is NeMo's numba kernel, below, which is faster still on NVIDIA GPUs. <code>tdt_vec</code> is for where numba doesn't run: CPU, Apple GPU, or a broken CUDA setup.) The next full run (2 variants × 5 epochs) cost <strong>$1.15</strong>. It even trains on my MacBook's GPU (1.2 s per 4-clip step), so small experiments are free.</li>
+</ul>
+<p><strong>Fix 2 — getting NeMo's fast loss to run:</strong></p>
+<ul>
+<li>The crash came from <strong>two CUDA versions in one container</strong> (an old numba next to a newer PyTorch).</li>
+<li>A clean image with <code>numba-cuda[cu12]</code> and matching <code>cuda-bindings</code> fixed it: <strong>18 ms per batch</strong>. The training scripts now use this by default.</li>
+</ul>
+<p><strong>Is it new?</strong> Not the idea. The same trick exists in two small open-source projects, and Hugging Face transformers ships a TDT loss vectorised along anti-diagonals. In my benchmark mine computed the loss 2–2.5× faster on CPU and 3.5–4× faster on Apple GPU, but in a full training step that's only 1.1–1.8×, and in float32 HF's version is more precise. HF's version also has a reported NaN issue for unusual duration sets that mine avoids. I'm sharing the benchmark and tests with maintainers rather than claiming novelty. Code, tests and benchmarks: <a href="https://github.com/olchowik/parakeet-tdt-lora">github.com/olchowik/parakeet-tdt-lora</a>.</p>
+<p><strong>Lessons:</strong></p>
+<ul>
+<li><strong>Time a few real batches before any long run.</strong></li>
+<li><strong>"Same speed on a big and a small GPU" means the bottleneck is your code.</strong></li>
+<li>Save every epoch.</li>
+<li>Check that library versions match before blaming the library: a crash with no error message sent me down the wrong path.</li>
+</ul>
+<hr />
+<h2>5. Does it generalise? (The honest part)</h2>
+<p>I held 4 YouTube readers out of a Parakeet retrain (round 3c) and tested every model on them and on FLEURS. These numbers come from a cloud evaluation, a different engine from the app, so they are good for comparison only:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>FLEURS PL</th>
+<th>FLEURS EN</th>
+<th>Strangers' whispers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Whisper untrained</td>
+<td><strong>5.9</strong></td>
+<td><strong>5.0</strong></td>
+<td><strong>6.0</strong></td>
+</tr>
+<tr>
+<td>Whisper round 2</td>
+<td>9.5</td>
+<td>5.4</td>
+<td>9.2</td>
+</tr>
+<tr>
+<td>Whisper round 3 (in the app)</td>
+<td>6.7</td>
+<td>5.6</td>
+<td>n/a*</td>
+</tr>
+<tr>
+<td>Parakeet untrained</td>
+<td>7.6</td>
+<td>5.8</td>
+<td>7.5</td>
+</tr>
+<tr>
+<td>Parakeet round 2</td>
+<td>11.0</td>
+<td>5.3</td>
+<td>11.3</td>
+</tr>
+<tr>
+<td>Parakeet round 3c</td>
+<td>8.8</td>
+<td>5.9</td>
+<td>8.1</td>
+</tr>
+</tbody>
+</table></div>
+<p>*trained on these readers</p>
+<ul>
+<li><strong>Personalisation costs generality, mostly in Polish.</strong> Round 2, trained only on my voice, hurt other speakers most.</li>
+<li><strong>Adding many voices (round 3) almost removed that cost for Whisper:</strong> 6.7 vs 5.9 on Polish FLEURS, while staying much better on my whisper.</li>
+<li>Training on whispers did <strong>not</strong> make the models better on other people's whispers. Clear whispers were never the hard part.</li>
+</ul>
+<hr />
+<h2>6. What I'd tell someone starting this</h2>
+<ol>
+<li><strong>Find where the base model fails, on data that isn't yours, first.</strong> Then fix the audio path, and only then train.</li>
+<li><strong>Build a proper test set before training.</strong> My first set was 35 recordings of only 10 sentences, and 2 of them had leaked into training. It pointed the wrong way more than once. I now judge only on unique, never-trained sentences, and I know 20 sentences is too few: 1 word ≈ 0.7 points.</li>
+<li><strong>LoRA + a few minutes of your own voice goes a long way</strong> (about 4×). Keep other languages and normal speech in the mix, or the model forgets them.</li>
+<li><strong>Public-domain audiobooks are free labelled data</strong>, if two models and a human check them.</li>
+<li><strong>Profile before you pay.</strong></li>
+</ol>
+<h2>What's next</h2>
+<ul>
+<li>A bigger test set: 40 new sentences and real dictations, so I can tell models apart.</li>
+<li>Fix the microphone path (gain, noise) before more training.</li>
+<li>Share the TDT loss benchmark and tests with the maintainers of NeMo and Hugging Face.</li>
+</ul>
+<p><em>Tools: Whisper large-v3 (PEFT LoRA, whisper.cpp), NVIDIA Parakeet TDT 0.6B v3 (NeMo, custom LoRA, NeMo-Speech.cpp), Modal, PyTorch on Apple MPS. Built with Claude Code as a pair programmer. YouTube audio used for private training only; nothing is republished.</em></p>
+</main></body></html>

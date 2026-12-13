@@ -12,6 +12,7 @@ NVIDIA's [NeMo](https://github.com/NVIDIA/NeMo) toolkit:
 Training data and models are private and not included.
 
 **Visual explainers:** https://olchowik.github.io/parakeet-tdt-lora/ (what PyTorch and NeMo do, training vs runtime, LoRA inside NeMo, the Parakeet architecture, the TDT loss).
+**The whole story** (why, three training rounds, what worked and what didn't): https://olchowik.github.io/parakeet-tdt-lora/blog.html
 
 ## Why this exists
 
