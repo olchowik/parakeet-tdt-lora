@@ -1,10 +1,12 @@
 # parakeet-tdt-lora
 
-Two small, tested tools for fine-tuning NVIDIA **Parakeet TDT** speech models (e.g. `nvidia/parakeet-tdt-0.6b-v3`):
+Two small, tested tools for fine-tuning NVIDIA **Parakeet TDT** speech-to-text models (e.g.
+[`nvidia/parakeet-tdt-0.6b-v3`](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)), which are built and trained with
+NVIDIA's [NeMo](https://github.com/NVIDIA/NeMo) toolkit:
 
 1. **`tdt_vec.py`** — a vectorised pure-PyTorch **TDT (Token-and-Duration Transducer) loss**. Runs on CPU, CUDA
-   and Apple Silicon (MPS). about 60 lines, no custom kernels.
-2. **`lora_parakeet.py`** — a minimal **LoRA** for NeMo Parakeet that is **merged back before saving**, so the
+   and Apple Silicon GPUs (MPS, PyTorch's Mac GPU backend). About 60 lines, no custom GPU code.
+2. **`lora_parakeet.py`** — a minimal **LoRA** (a cheap way to fine-tune a big model by learning a small correction; see section 2) for NeMo Parakeet that is **merged back before saving**, so the
    saved model has the original architecture and runs unchanged in any runtime (e.g. C++ ports).
 
 Training data and models are private and not included.
