@@ -146,6 +146,8 @@ Click a part to read what it does:
 
 <details><summary><b>Audio → Mel spectrogram · unchanged</b></summary>
 
+<img src="docs/arch_mel.svg" alt="A spectrogram: voice shows stripes low down, s a bright patch high up, a whisper only breath noise" width="620">
+
 The model doesn't work on raw sound. It first turns the sound into a picture:
 
 - **across:** time, one column every 10 ms;
@@ -157,12 +159,16 @@ Example: an "s" shows up as a bright patch high up; a vowel like "a" shows up as
 </details>
 <details><summary><b>Subsampling ×8 · unchanged</b></summary>
 
+<img src="docs/arch_subsampling.svg" alt="8 columns of 10 ms become one 80 ms frame" width="520">
+
 Squeezes 8 columns of the picture into one, so one frame = 80 ms instead of 10 ms.
 
 Example: 1 second of speech = 100 columns → about 13 frames. Fewer frames means the 24 layers above have much less work.
 
 </details>
 <details><summary><b>Feed-forward ½, twice in each layer · trained with LoRA</b></summary>
+
+<img src="docs/arch_feedforward.svg" alt="One frame of 1024 numbers spread to 4096 and squeezed back to 1024" width="480">
 
 Looks at **one frame at a time** and transforms it, without looking at its neighbours. Two big layers: the frame (1024 numbers) is spread out to 4096 numbers and squeezed back to 1024.
 
@@ -173,6 +179,8 @@ LoRA on: `linear1`, `linear2`.
 </details>
 <details><summary><b>Self-attention · trained with LoRA</b></summary>
 
+<img src="docs/arch_attention.svg" alt="One frame looks at every other frame, more strongly at nearby ones" width="480">
+
 Lets **every frame look at every other frame** and decide which ones matter for it.
 
 Example: to tell "kota" from "kosa", the frame at the middle sound can look at the frames around it and at the rest of the word. The 8 "heads" are 8 such looks done at the same time, each free to focus on something different. The model knows how far apart two frames are, not their absolute position.
@@ -182,12 +190,16 @@ LoRA on: `linear_q`, `linear_k`, `linear_v`, `linear_out` (the parts that decide
 </details>
 <details><summary><b>Convolution · its BatchNorm frozen</b></summary>
 
+<img src="docs/arch_conv.svg" alt="Convolution looks at 9 neighbouring frames" width="480">
+
 Looks only at **close neighbours**: 9 frames, about 0.7 s around each frame. Good for short local patterns, like where a syllable starts and ends.
 
 It contains a BatchNorm: it remembers the average and spread of the numbers it saw during NVIDIA's training (thousands of hours of speech) and uses them to rescale. I kept it frozen: in my training each batch had only 4–8 quiet whispers, and updating those averages from so little data would break the model.
 
 </details>
 <details><summary><b>Prediction network · frozen</b></summary>
+
+<img src="docs/arch_prediction.svg" alt="After ala ma the prediction network expects kota most" width="560">
 
 A tiny language model: it remembers **what has been written so far** and suggests what may come next. It never hears the audio.
 
@@ -198,6 +210,8 @@ I kept it frozen: with only a few hundred training sentences, it would simply le
 </details>
 <details><summary><b>Joint network · trained with LoRA</b></summary>
 
+<img src="docs/arch_joint.svg" alt="Joint network combines what it hears and what was written; kota wins" width="600">
+
 Puts the two sides together: **"what I hear now"** (one encoder frame) + **"what I have written"** (the prediction network). From that it scores every possible next word piece and every possible jump.
 
 Example: it hears something like "ko…" and has already written "ala ma", so "kota" gets the highest score.
@@ -206,6 +220,8 @@ A small LoRA here (rank 8) helped my best version a little.
 
 </details>
 <details><summary><b>Next token + how far to jump</b></summary>
+
+<img src="docs/arch_token_jump.svg" alt="Write ala move 3, write ma move 2, write kota move 4, blank move 4" width="560">
 
 At every step the model makes two choices:
 
