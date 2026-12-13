@@ -46,19 +46,62 @@ mine with tests and honest benchmarks.
 frames. Toy size (3 clips, 10 frames, 4 tokens): 750 Python steps vs 40. Interactive version:
 [`docs/tdt_explainer.html`](docs/tdt_explainer.html) (download and open in a browser).*
 
-The TDT loss sums the probability of all paths through a T×U lattice where each step emits a token or blank
-**and jumps 0..max frames ahead**. NeMo's pure-PyTorch fallback (`TDTLossPytorch`) loops over
-batch × frame × token × duration in Python: correct, but about 1.3 million tiny GPU ops per batch.
+### The idea in plain terms
 
-`tdt_vec` loops **over frames only** and computes all utterances and label positions at once. The awkward part is
-duration-0 arcs (several tokens in the same frame): a linear recurrence along U in the log semiring. It is solved
-in closed form:
+**The table.** Computing the TDT loss is dynamic programming, like the edit-distance table you may know from an
+algorithms course. The table has one column per audio frame (`t`) and one row per transcript token (`u`).
+Cell `alpha[t][u]` holds the probability that the model has listened to the first `t` frames and written the
+first `u` tokens. Fill the table, read the top-right cell, and you have the probability of the correct
+transcript. The loss is minus its logarithm.
+
+**How a cell is filled.** A cell adds up contributions from cells it can be reached from. At each step the
+model either:
+- writes nothing ("blank") and skips 1–4 frames forward: an arrow from the same row, a few columns to the left;
+- writes the next token and skips 0–4 frames forward: an arrow from one row lower, zero to four columns to the left.
+
+**Why NeMo's fallback is slow.** It fills the table exactly like the textbook: four nested Python loops (clip in
+the batch → frame → token → skip length), one small addition per iteration. The maths is tiny, but every Python
+iteration launches separate small GPU operations, and launching costs far more than computing. A real batch has
+about 90,000 iterations, so the GPU sits idle waiting for Python.
+
+**The observation.** Look at what a column needs. Almost every arrow comes from columns to the left, which are
+already finished. So a whole column, for every clip in the batch, can be computed at once with tensor
+operations instead of loops over clips and tokens. Only the loop over columns (frames) remains.
+
+**The one catch: skip 0.** "Write a token and skip 0 frames" is an arrow that goes straight up inside the same
+column. So in column `t`, each cell needs the cell just below it, which is a sequential chain again:
 
 ```
-alpha_t = W + logcumsumexp(c_t - W),   W = cumsum(same-frame label arc weights)
+alpha[u] = c[u] + w[u-1] * alpha[u-1]
 ```
 
-where `c_t` collects all arcs arriving from earlier frames. Gradients come from autograd.
+Here `c[u]` is everything that arrived from earlier columns, and `w[u-1]` is the probability of that upward step.
+
+**Removing the chain with prefix sums.** Unroll the recurrence:
+
+```
+alpha[u] = sum over k <= u of  c[k] * (w[k] * w[k+1] * ... * w[u-1])
+```
+
+With the prefix product `P[u] = w[0] * w[1] * ... * w[u-1]`, this becomes
+
+```
+alpha[u] = P[u] * sum over k <= u of ( c[k] / P[k] )
+```
+
+which is just a **prefix product** and a **prefix sum**, and PyTorch computes both for a whole tensor in one call.
+In practice everything is stored as logarithms (to avoid underflow): products become sums (`cumsum`), and sums of
+probabilities become `logcumsumexp`. That gives the single line in the code:
+
+```
+alpha_t = W + logcumsumexp(c_t - W),   W = cumsum(log w)
+```
+
+**Result.** One Python loop over frames, and inside it only a few tensor operations: about 375 steps for a real
+batch instead of about 90,000. Gradients come for free from PyTorch's autograd, so there is no hand-written
+backward pass.
+
+### Usage
 
 ```python
 from tdt_vec import tdt_vec
