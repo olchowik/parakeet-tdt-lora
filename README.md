@@ -12,7 +12,7 @@ Training data and models are private and not included.
 ## Why this exists
 
 I was fine-tuning Parakeet TDT 0.6B v3 to understand my own whispered Polish and English for a local Mac
-dictation app. The app runs Parakeet through a C++ port (NeMo-Speech.cpp), not through Python. Two problems got
+dictation app. The app runs Parakeet through [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp), NVIDIA's C++ (ggml) runtime, not through Python. Two problems got
 in the way:
 
 1. **Training was far too slow and expensive.** Parakeet is trained with the TDT (Token-and-Duration Transducer)
@@ -30,7 +30,7 @@ in the way:
    over my data took about 1 minute instead of about 45, and a full training run cost $1.15.
 2. **NeMo has no LoRA that keeps the model's shape.** With about 12 minutes of my voice, full fine-tuning memorised
    my sentences, so I needed LoRA. NeMo offers adapters, which add new blocks and change the architecture: the
-   C++ runtime can't load that. PEFT doesn't support NeMo models.
+   [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) runtime my app uses can't load that. PEFT doesn't support NeMo models.
    → **`lora_parakeet.py`**: LoRA on existing linear layers, folded into the weights before saving, so the saved
    model is architecturally identical to the original and the app needs no changes.
 
