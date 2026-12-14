@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whisper large-v3 architecture</title>
+<meta name="claude:search" content="An interactive diagram of OpenAI's Whisper large-v3 speech recognition model: audio, 30-second mel spectrogram, convolution stem, 32 encoder layers, 32 decoder layers with cross-attention, special tokens and the next-token output. Click any block for sizes and role, switch on a view of which parts were fine-tuned with LoRA, and see the software used to train it and to run it in a Mac dictation app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5b6170,#9aa1b2);--line:light-dark(#dfe2e8,#2a2f3a);--box:light-dark(#f3f4f7,#1a1e26);--red:light-dark(#c1121f,#ff5a66);--blue:light-dark(#0b4f8a,#5aa9f0);--redf:light-dark(#f6d3d6,#4a1d22);--bluef:light-dark(#cfe0f1,#17324d);--alt:light-dark(#f6f7f9,#161a21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-weight:600;margin:0 0 12px}
+h2{font-size:clamp(22px,2.6vw,30px);line-height:1.1;font-weight:600;margin:0 0 10px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:18px;color:var(--mute)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 22px}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.fig{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.fig{grid-template-columns:1fr}}
+.dia{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);grid-template-rows:auto;gap:0;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:0}
+.blk{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;border-radius:8px;background:var(--box);border:2px solid transparent;padding:10px 12px;transition:background .2s,border-color .2s}
+.blk:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.blk b{display:block;font-size:16px;font-weight:600}
+.blk span{display:block;font-size:13px;color:var(--mute)}
+.blk.sel{border-color:var(--ink)}
+.blk.lora{background:var(--redf);border-color:var(--red)}.blk.lora.sel,.blk.frozen.sel{outline:2px solid var(--ink);outline-offset:2px}
+.blk.frozen{background:var(--bluef)}
+.arr{height:22px;display:flex;justify-content:center;color:var(--mute);font-size:14px;align-items:center}
+.arr::before{content:"";width:2px;height:100%;background:var(--line)}
+.enc{border:2px dashed var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.enc .tag{font-size:13px;color:var(--mute);display:flex;justify-content:space-between}
+.enc .blk{padding:7px 10px}
+.side{display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:22px}
+.shape{font-size:12px;color:var(--mute);text-align:center;padding:2px 0}
+.panel{position:sticky;top:16px;background:var(--alt);border-radius:10px;padding:18px 20px}
+@media(max-width:860px){.panel{position:static}}
+.panel h3{margin:0 0 6px;font-size:22px;line-height:1.15}
+.panel .num{font-size:14px;color:var(--mute);margin-bottom:10px}
+.panel ul{margin:8px 0 0;padding-left:20px}
+.panel li{margin:4px 0}
+.badge{display:inline-block;font-size:13px;border-radius:4px;padding:1px 8px;margin-top:10px}
+.badge.l{background:var(--red);color:var(--bg)}.badge.f{background:var(--blue);color:var(--bg)}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin-top:12px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:18px;margin-top:10px}
+.flow div{border-top:2px solid var(--line);padding-top:10px}
+.flow b{display:block;font-size:26px;font-weight:600;line-height:1.1}
+.flow span{color:var(--mute);font-size:15px}
+.bars{display:grid;gap:10px;margin-top:12px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
+.bar i{display:block;height:22px;border-radius:3px;position:relative;background:var(--blue)}
+.bar i em{position:absolute;left:calc(100% + 8px);top:0;font-style:normal;white-space:nowrap;color:var(--ink);font-size:14px}
+.dia2{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);align-items:stretch}
+.xarrow{display:flex;align-items:center;justify-content:center;color:var(--red);font-size:22px}
+.sw{width:100%;border-collapse:collapse;font-size:15px;margin-top:12px}
+.sw th,.sw td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.sw th{color:var(--mute);font-weight:600;font-size:14px}
+.sw td:first-child{color:var(--mute);white-space:nowrap}
+.tw{overflow-x:auto}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Inside Whisper large-v3: how sound becomes text</h1>
+<p class="lede">OpenAI's speech model in two halves: an encoder that turns 30 seconds of sound into ideas, and a decoder that writes those ideas down as text, one token at a time, while looking back at the encoder. Click any block.</p>
+<div class="ctl">
+  <button id="v0" aria-pressed="true">Architecture</button>
+  <button id="v1" aria-pressed="false">What I fine-tuned</button>
+</div>
+<div class="fig">
+  <div>
+    <div class="dia2">
+      <div class="col">
+        <button class="blk" data-k="audio"><b>Audio</b><span>16 kHz, padded to 30 s</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="mel"><b>Mel spectrogram</b><span>128 bands, every 10 ms</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="stem"><b>Convolution stem</b><span>2 conv layers, 10 ms → 20 ms frames</span></button>
+        <div class="arr"></div>
+        <div class="enc">
+          <div class="tag"><span>Encoder layer</span><span>× 32</span></div>
+          <button class="blk" data-k="eatt"><b>Self-attention</b><span>20 heads, 1280 wide</span></button>
+          <button class="blk" data-k="emlp"><b>Feed-forward</b><span>1280 → 5120 → 1280</span></button>
+        </div>
+        <div class="shape">1500 vectors of 1280 numbers, one per 20 ms →</div>
+      </div>
+      <div class="xarrow" aria-hidden="true">→</div>
+      <div class="col">
+        <button class="blk" data-k="prompt"><b>Tokens written so far</b><span>&lt;|pl|&gt; &lt;|transcribe|&gt; "Ala ma"</span></button>
+        <div class="arr"></div>
+        <button class="blk" data-k="emb"><b>Token embedding</b><span>51,866 tokens + positions</span></button>
+        <div class="arr"></div>
+        <div class="enc">
+          <div class="tag"><span>Decoder layer</span><span>× 32</span></div>
+          <button class="blk" data-k="datt"><b>Self-attention</b><span>looks back at its own text</span></button>
+          <button class="blk" data-k="xatt"><b>Cross-attention</b><span>← looks at the encoder's 1500 vectors</span></button>
+          <button class="blk" data-k="dmlp"><b>Feed-forward</b><span>1280 → 5120 → 1280</span></button>
+        </div>
+        <div class="arr"></div>
+        <button class="blk" data-k="next"><b>Next token</b><span>51,866 scores</span></button>
+        <div class="shape">the chosen token is added to the text, and the decoder runs again</div>
+      </div>
+    </div>
+    <div class="key" id="key" hidden><span><i style="background:var(--red)"></i>trained with LoRA</span><span><i style="background:var(--box);outline:1px solid var(--line)"></i>unchanged</span></div>
+  </div>
+  <aside class="panel" aria-live="polite">
+    <h3 id="pt"></h3>
+    <div class="num" id="pn"></div>
+    <div id="pb"></div>
+  </aside>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--alt)"><div class="wrap">
+<h2>One second of speech, step by step</h2>
+<div class="flow">
+  <div><b>16,000</b><span>audio samples, padded with silence to 30 s</span></div>
+  <div><b>3000 × 128</b><span>mel frames × frequency bands (always 30 s)</span></div>
+  <div><b>1500 × 1280</b><span>encoder vectors, even for a 2-second dictation</span></div>
+  <div><b>51,866</b><span>scores for every token the decoder writes</span></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Where the 1.55 billion numbers are</h2>
+<p>Unlike Parakeet, Whisper's writing half is bigger than its listening half: every decoder layer has an extra cross-attention block, and the vocabulary is large.</p>
+<div class="bars">
+  <div class="bar"><span>Encoder (32 layers)</span><i style="width:41%"><em>about 635 million</em></i></div>
+  <div class="bar"><span>Decoder (32 layers)</span><i style="width:59%"><em>about 907 million</em></i></div>
+  <div class="bar"><span>My LoRA (rank 8)</span><i style="width:0.93%;min-width:3px;background:var(--red)"><em>14.4 million</em></i></div>
+</div>
+<p style="font-size:14px;color:var(--mute);margin-top:14px">Sizes from the model's config (openai/whisper-large-v3); counts are rounded. The decoder figure includes the 66 million in the token embedding.</p>
+</div></section>
+
+<section class="band" style="background:var(--alt)"><div class="wrap">
+<h2>Software: from training to my app</h2>
+<p>Both models are trained in Python and run in C++ on my Mac, but with different tools.</p>
+<div class="tw"><table class="sw">
+<thead><tr><th>Step</th><th>Whisper large-v3</th><th>Parakeet TDT 0.6B</th></tr></thead>
+<tbody>
+<tr><td>Base model from</td><td>OpenAI, via Hugging Face (<code>openai/whisper-large-v3</code>)</td><td>NVIDIA, via Hugging Face (<code>nvidia/parakeet-tdt-0.6b-v3</code>)</td></tr>
+<tr><td>Training toolkit</td><td>PyTorch + <b>Hugging Face Transformers</b></td><td>PyTorch + <b>NVIDIA NeMo</b></td></tr>
+<tr><td>LoRA</td><td><b>PEFT</b> library (Hugging Face), ready-made</td><td><b>my own</b> <code>lora_parakeet.py</code>: NeMo has no LoRA for Parakeet</td></tr>
+<tr><td>Loss</td><td>Transformers' built-in (next-token cross-entropy)</td><td><b>my own</b> <code>tdt_vec.py</code>: NeMo's fast one is NVIDIA-only</td></tr>
+<tr><td>Where it trained</td><td>Modal cloud, NVIDIA H100</td><td>Modal cloud, NVIDIA H100</td></tr>
+<tr><td>Merge LoRA into weights</td><td>PEFT <code>merge_and_unload()</code>, saved as float16</td><td>my <code>merge()</code>, then NeMo <code>save_to()</code> → <code>.nemo</code></td></tr>
+<tr><td>Convert for the app</td><td>whisper.cpp <code>convert-h5-to-ggml.py</code> → <code>.bin</code>, 3.1 GB</td><td>NeMo-Speech.cpp <code>convert_model.py</code> → <code>.gguf</code> Q8_0, 0.7 GB</td></tr>
+<tr><td>Runs in the app with</td><td><b>whisper.cpp</b> (C++, ggml, Mac GPU via Metal)</td><td><b>NeMo-Speech.cpp</b> (C++, ggml, Mac GPU via Metal)</td></tr>
+</tbody></table></div>
+</div></section>
+
+<script>
+{
+const D={
+ audio:{t:"Audio",n:"16,000 samples per second · always 30 s",b:["Whisper always works on a 30-second window. A 3-second dictation is padded with 27 seconds of silence.","In my app the recording is boosted first, because whispers are very quiet."]},
+ mel:{t:"Mel spectrogram",n:"128 bands · 25 ms window · every 10 ms · 3000 frames",b:["Turns sound into a picture: time across, pitch up, brightness = loudness.","In training I sometimes hid the lowest bands, because whispers have no voiced low tones. It helped in 7 of 8 epochs."]},
+ stem:{t:"Convolution stem",n:"conv 128 → 1280 (kernel 3) · conv 1280 → 1280 (kernel 3, stride 2) · GELU",b:["Two small convolutions that look at a few neighbouring columns and halve the number of frames: 3000 → 1500, one per 20 ms.","Then a fixed (sinusoidal) position signal is added, so the encoder knows where each frame is."]},
+ eatt:{t:"Encoder self-attention",n:"20 heads · 1280 wide · q, k, v, out projections",b:["Every 20 ms frame looks at every other frame in the 30 seconds and picks what matters.","Example: to tell \"kota\" from \"kosa\", the middle sound looks at the rest of the word."],l:"LoRA on q_proj, k_proj, v_proj, out_proj"},
+ emlp:{t:"Encoder feed-forward",n:"fc1: 1280 → 5120 · GELU · fc2: 5120 → 1280",b:["Processes each frame on its own: \"these sound features\" → \"a bit like an a, or an o\".","Each of the 32 layers is self-attention, then this, with layer normalisation before each."],l:"LoRA on fc1 and fc2"},
+ prompt:{t:"Tokens written so far",n:"starts with special tokens",b:["The decoder starts from a short prompt: <|startoftranscript|>, then a language token like <|pl|> or <|en|>, then <|transcribe|>.","When the language is not given, the decoder picks the language token itself, from the audio. That is how Whisper detects the language.","Then it writes word pieces one by one: \"Ala\", \" ma\", \" kota\"."]},
+ emb:{t:"Token embedding",n:"51,866 tokens × 1280 · learned positions (up to 448 tokens)",b:["Turns each token into 1280 numbers and adds its position in the text.","The same table is used at the end, in reverse, to score the next token."]},
+ datt:{t:"Decoder self-attention",n:"20 heads · masked: sees only earlier tokens",b:["Lets each token look at the text written so far, like a language model.","After \"Ala ma\" it expects \"kota\" more than \"kosa\"."],l:"LoRA on q_proj, k_proj, v_proj, out_proj"},
+ xatt:{t:"Cross-attention",n:"20 heads · queries from the text, keys and values from the encoder",b:["The link between the halves: each token looks at the encoder's 1500 vectors to find the part of the audio it is writing.","This is the main difference from Parakeet, where one encoder frame and the text meet in a small joint network."],l:"LoRA on q_proj, k_proj, v_proj, out_proj"},
+ dmlp:{t:"Decoder feed-forward",n:"fc1: 1280 → 5120 · GELU · fc2: 5120 → 1280",b:["Same shape as in the encoder, applied to each token.","Each of the 32 decoder layers is self-attention, cross-attention, then this."],l:"LoRA on fc1 and fc2"},
+ next:{t:"Next token",n:"51,866 scores · the top one is written",b:["Picks the next word piece, or a special token like <|endoftext|> to stop.","Writing one token at a time is why Whisper is slower than Parakeet: about 3.5 s vs 0.1 s for a short dictation on my Mac."]}
+};
+const L=new Set(['eatt','emlp','datt','xatt','dmlp']);
+const ENC=new Set(['eatt','emlp']);
+let mode=0,cur='xatt';
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NOTE={dec:"Round 1, Polish whispers only: training the decoder too made it detect some English whispers as Polish and write them out in Polish. Encoder-only kept language detection intact. From round 2, with English and normal voice in the data, both halves were safe to train."};
+function show(k){
+  cur=k;const d=D[k];
+  document.querySelectorAll('.blk').forEach(b=>b.classList.toggle('sel',b.dataset.k===k));
+  $('pt').textContent=d.t;$('pn').textContent=d.n;
+  let h='<ul>'+d.b.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>';
+  if(mode&&d.l)h+=`<span class="badge l">${esc(d.l)}</span>`;
+  if(mode&&L.has(k)&&!ENC.has(k))h+=`<p style="font-size:14px;color:var(--mute);margin-top:10px">${esc(NOTE.dec)}</p>`;
+  if(mode&&!d.l)h+=`<span class="badge" style="border:1px solid var(--line)">unchanged</span>`;
+  $('pb').innerHTML=h;
+}
+function setMode(m){
+  mode=m;$('v0').setAttribute('aria-pressed',m===0);$('v1').setAttribute('aria-pressed',m===1);
+  document.querySelectorAll('.blk').forEach(b=>b.classList.toggle('lora',m&&L.has(b.dataset.k)));
+  $('key').hidden=!m;show(cur);
+}
+document.querySelectorAll('.blk').forEach(b=>b.addEventListener('click',()=>show(b.dataset.k)));
+$('v0').onclick=()=>setMode(0);$('v1').onclick=()=>setMode(1);
+show(cur);
+}
+</script>
+</body>
+</html>

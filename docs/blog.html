@@ -396,5 +396,59 @@ td strong{color:var(--red)}
 <li>Fix the microphone path (gain, noise) before more training.</li>
 <li>Share the TDT loss benchmark and tests with the maintainers of NeMo and Hugging Face.</li>
 </ul>
-<p><em>Tools: Whisper large-v3 (PEFT LoRA, whisper.cpp), NVIDIA Parakeet TDT 0.6B v3 (NeMo, custom LoRA, NeMo-Speech.cpp), Modal, PyTorch on Apple MPS. Built with Claude Code as a pair programmer. YouTube audio used for private training only; nothing is republished.</em></p>
+<h2>Models and software</h2>
+<p><strong>Models I fine-tuned:</strong></p>
+<ul>
+<li><strong>Whisper large-v3</strong> (OpenAI, 1.55B parameters): rounds 1–3, LoRA rank 8 on attention and feed-forward layers in both encoder and decoder, 14.4M trained parameters. <a href="https://olchowik.github.io/parakeet-tdt-lora/whisper_architecture.html">How it's built</a>.</li>
+<li><strong>Parakeet TDT 0.6B v3</strong> (NVIDIA, 0.6B parameters): rounds 1–3, LoRA rank 16 on the encoder (plus rank 8 on the joint network in round 3), 11M trained parameters. <a href="https://olchowik.github.io/parakeet-tdt-lora/parakeet_architecture.html">How it's built</a>.</li>
+<li>I also tried a Polish Nemotron streaming model, but it stayed well behind both.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Whisper large-v3</th>
+<th>Parakeet TDT 0.6B v3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Training toolkit</td>
+<td>PyTorch + Hugging Face Transformers</td>
+<td>PyTorch + NVIDIA NeMo</td>
+</tr>
+<tr>
+<td>LoRA</td>
+<td>PEFT (Hugging Face)</td>
+<td>my own <code>lora_parakeet.py</code></td>
+</tr>
+<tr>
+<td>Loss</td>
+<td>built into Transformers</td>
+<td>my own <code>tdt_vec.py</code></td>
+</tr>
+<tr>
+<td>Training hardware</td>
+<td>Modal cloud, H100</td>
+<td>Modal cloud, H100 (small tests on my MacBook)</td>
+</tr>
+<tr>
+<td>Convert for the app</td>
+<td>whisper.cpp <code>convert-h5-to-ggml.py</code> → 3.1 GB</td>
+<td>NeMo-Speech.cpp <code>convert_model.py</code> → 0.7 GB (8-bit)</td>
+</tr>
+<tr>
+<td>Runs in the app with</td>
+<td>whisper.cpp</td>
+<td>NeMo-Speech.cpp</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why not Hugging Face Transformers for Parakeet too?</strong> Transformers can load and train Parakeet TDT, and PEFT would have given me LoRA for free. I still stayed with NeMo:</p>
+<ul>
+<li><strong>The app needs a <code>.nemo</code> file.</strong> NeMo-Speech.cpp's converter reads NeMo checkpoints. A model trained in Transformers is saved with different layer names, so I'd have had to map every weight back before the app could use it.</li>
+<li><strong>NeMo is where Parakeet comes from.</strong> Its audio preprocessing and tokenizer are exactly the ones the model was trained with, so there is nothing to get subtly wrong.</li>
+<li><strong>Transformers' TDT loss was slower in my benchmark</strong> (3.5–4× for the loss alone on a Mac, 1.1–1.8× for a whole training step), and it has a reported NaN issue for some duration settings.</li>
+</ul>
+<p><em>Built with Claude Code as a pair programmer. YouTube audio used for private training only; nothing is republished.</em></p>
 </main></body></html>
