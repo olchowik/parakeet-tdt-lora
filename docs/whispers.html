@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>I whisper. My computer didn't understand me. Now it does.</title>
+<title>I spent five days teaching my laptop to understand my whisper.</title>
 <meta name="description" content="Speech recognition got half of my whispered words wrong. With 12 minutes of my voice, borrowed whispered audiobooks and a rewritten loss function, I brought it to one in eight, for about a dollar per training run.">
 <style>
 :root{color-scheme:dark;--bg:#0f1217;--alt:#141820;--box:#1a1e26;--fz:#17324d;--red:#ff5a66;--blue:#5aa9f0;--ink:#e8eaf0;--mute:#9aa1b2;--line:#2a2f3a}
@@ -42,8 +42,8 @@ th{color:var(--mute);font-weight:600;font-size:14px}
 </style></head><body><main>
 <p class="back"><a href="./" target="_top">← All explainers</a> · <a href="blog.html" target="_top">The whole story</a> · <a href="https://github.com/olchowik/parakeet-tdt-lora" target="_top">Code</a></p>
 
-<h1>I whisper. My computer didn't understand me. Now it does.</h1>
-<p class="lede">The best open speech models got half of my whispered words wrong. Five days, 12 minutes of my own voice and one rewritten loss function later, they get one word in eight wrong.</p>
+<h1>I spent five days teaching my laptop to understand my whisper.</h1>
+<p class="lede">The best open speech models got half of my whispered words wrong. NVIDIA's Parakeet sometimes typed my Polish out in Russian. Now they get one word in eight wrong, thanks to 12 minutes of my own voice and one rewritten loss function.</p>
 
 <div class="tiles">
   <div class="tile"><b>1 in 2 → 1 in 8</b><span>words wrong when I whisper</span></div>
@@ -51,14 +51,14 @@ th{color:var(--mute);font-weight:600;font-size:14px}
   <div class="tile"><b>$1.15</b><span>for a full training run</span></div>
 </div>
 
-<h2>The problem</h2>
+<h2>Speech-to-text doesn't get my whispers</h2>
 <p>I dictate almost everything, in Polish and English, and I often whisper so I don't disturb anyone. Dictation tools are built for a clear, normal voice. On my whisper, Whisper large-v3 got <strong>47%</strong> of the words wrong and NVIDIA's Parakeet <strong>53%</strong>. In Polish it was 68%. That's not dictation, that's guessing.</p>
 
-<h2>The surprise</h2>
+<h2>But it gets whispers in general</h2>
 <p>The models are not bad at whispering. On whispered ASMR audiobooks from YouTube they get only <strong>6–8%</strong> of the words wrong. What breaks them is an everyday whisper into a laptop microphone: about 30 dB quieter, with much more hiss and no voice pitch at all.</p>
 <p class="pull">Nobody whispers into a studio microphone. The hard case is the normal one.</p>
 
-<h2>What I did</h2>
+<h2>So I taught it my whisper</h2>
 <ul>
   <li><strong>Recorded 12 minutes of my own whispers</strong> in Polish and English, through my own dictation app.</li>
   <li><strong>Borrowed 3 hours of whispered audiobooks</strong> of public-domain books, made them sound like my laptop mic, and had two models and my own ears check every clip against the book.</li>
@@ -90,10 +90,10 @@ th{color:var(--mute);font-weight:600;font-size:14px}
 <p>So a personal speech model no longer needs a lab: Parakeet can learn a new voice on the computer it runs on.</p>
 
 <h2>Where the add-on goes matters</h2>
-<p>Whisper has two halves: an <strong>encoder that listens</strong> and a <strong>decoder that writes</strong>. In my first round I trained on Polish whispers only, and put the add-on either on the encoder alone or on both halves.</p>
+<p>Whisper has two halves: an <strong>encoder that turns speech into ideas</strong> and a <strong>decoder that writes those ideas down as text</strong>. In my first round I trained on Polish whispers only, and put the add-on either on the encoder alone or on both halves.</p>
 <p><strong>With both halves trained, Whisper started thinking in Polish.</strong> When I whispered "Could you check why the build fails on the main branch?", it wrote:</p>
 <p class="pull">"Czy możesz sprawdzić, dlaczego budowlanie nie działa na głównym branżie?"</p>
-<p>It translated my English into Polish, mistakes included. <strong>Training only the encoder, the part that listens, left language detection intact:</strong> it wrote the same text whether or not I told it the language. Adding English and normal-voice recordings in the next round fixed the decoder too.</p>
+<p>It translated my English into Polish, mistakes included. <strong>Training only the encoder, the part that turns speech into ideas, left language detection intact:</strong> it wrote the same text whether or not I told it the language. Adding English and normal-voice recordings in the next round fixed the decoder too.</p>
 
 <h2>Why I had to write my own LoRA</h2>
 <p>Nobody retrains a 600-million-parameter model for one voice. <strong>You train a small add-on and keep the original.</strong> That's the whole point of fine-tuning in 2026. So I assumed NVIDIA's tools would support it from training all the way to the app. They don't.</p>
