@@ -1,43 +1,60 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>parakeet-tdt-lora · visual explainers</title>
-<meta name="description" content="Visual explainers for fine-tuning NVIDIA Parakeet TDT with LoRA: what PyTorch and NeMo do, training vs the NeMo-Speech.cpp runtime, how LoRA plugs into NeMo training, the Parakeet architecture and a fast TDT loss.">
+<title>parakeet-tdt-lora · teaching speech models my whisper</title>
+<meta name="description" content="How I taught Whisper and NVIDIA Parakeet to understand my whispered Polish and English: the story, plus visual explainers of PyTorch, NeMo, LoRA, the TDT loss and both model architectures.">
 <style>
 :root{color-scheme:dark}
 html,body{margin:0;height:100%;background:#0f1217;color:#e8eaf0;font:16px "Helvetica Neue",Helvetica,Arial,sans-serif}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(5vw,16px);border-bottom:1px solid #2a2f3a;background:#141820;position:sticky;top:0}
+header{position:sticky;top:0;z-index:2;background:#141820;border-bottom:1px solid #2a2f3a}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px max(5vw,16px)}
+.row.sub{padding-top:0;min-height:0}
+.row.sub:empty{display:none}
 header a{color:#9aa1b2;font-size:14px;margin-left:auto}
 nav{display:flex;flex-wrap:wrap;gap:8px}
-button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid #2a2f3a;background:#1a1e26;color:#e8eaf0;cursor:pointer}
-button[aria-selected=true]{background:#e8eaf0;color:#0f1217;border-color:#e8eaf0}
+button{font:inherit;cursor:pointer;color:#e8eaf0;border-radius:8px}
+.main button{font-size:16px;font-weight:700;min-height:44px;padding:0 18px;border:1.5px solid #2a2f3a;background:#1a1e26}
+.main button[aria-selected=true]{background:#e8eaf0;color:#0f1217;border-color:#e8eaf0}
+.sub button{font-size:14px;min-height:36px;padding:0 12px;border:0;background:transparent;color:#9aa1b2;border-bottom:2px solid transparent;border-radius:0}
+.sub button[aria-selected=true]{color:#e8eaf0;border-bottom-color:#ff5a66}
 button:focus-visible{outline:3px solid #5aa9f0;outline-offset:2px}
-iframe{display:block;width:100%;height:calc(100vh - 66px);border:0}
-iframe[hidden]{display:none}
+#frames iframe{display:block;width:100%;border:0}
+iframe[hidden]{display:none!important}
 </style></head><body>
 <header>
-<nav role="tablist" id="tabs">
-<button role="tab" data-t="story" data-src="whispers.html">★ Teaching my laptop my whisper</button>
-<button role="tab" data-t="pytorch" data-src="pytorch_basics.html">1 · What PyTorch does</button>
-<button role="tab" data-t="runtime" data-src="nemo_vs_runtime.html">2 · Training vs runtime</button>
-<button role="tab" data-t="lora" data-src="nemo_lora_training.html">3 · LoRA inside NeMo training</button>
-<button role="tab" data-t="architecture" data-src="parakeet_architecture.html">4 · Parakeet architecture</button>
-<button role="tab" data-t="tdt" data-src="tdt_explainer.html">5 · TDT loss, two ways</button>
-<button role="tab" data-t="whisper" data-src="whisper_architecture.html">6 · Whisper architecture</button>
-</nav>
-<a href="blog.html" style="margin-left:auto">Read the whole story →</a><a href="https://github.com/olchowik/parakeet-tdt-lora" style="margin-left:0">Code on GitHub →</a>
+<div class="row"><nav class="main" role="tablist" id="main"></nav><a href="https://github.com/olchowik/parakeet-tdt-lora">Code on GitHub →</a></div>
+<div class="row sub"><nav class="sub" role="tablist" id="sub"></nav></div>
 </header>
 <div id="frames"></div>
 <script>
-const tabs=[...document.querySelectorAll('[data-t]')],box=document.getElementById('frames'),made={};
-function show(t){
- if(!tabs.some(b=>b.dataset.t===t))t=tabs[0].dataset.t;
- tabs.forEach(b=>{
-  const on=b.dataset.t===t;b.setAttribute('aria-selected',on);
-  if(on&&!made[t]){const f=document.createElement('iframe');f.src=b.dataset.src;f.title=b.textContent;box.appendChild(f);made[t]=f;}
-  if(made[b.dataset.t])made[b.dataset.t].hidden=!on;
- });
- history.replaceState(null,'','#'+t);
+const T=[
+ {k:"story",t:"The story",s:[
+   {k:"short",t:"Teaching my laptop my whisper",src:"whispers.html"},
+   {k:"full",t:"The whole story",src:"blog.html"}]},
+ {k:"parakeet",t:"Parakeet",s:[
+   {k:"pytorch",t:"What PyTorch does",src:"pytorch_basics.html"},
+   {k:"runtime",t:"Training vs runtime",src:"nemo_vs_runtime.html"},
+   {k:"lora",t:"LoRA inside NeMo training",src:"nemo_lora_training.html"},
+   {k:"architecture",t:"Parakeet architecture",src:"parakeet_architecture.html"},
+   {k:"tdt",t:"TDT loss, two ways",src:"tdt_explainer.html"}]},
+ {k:"whisper",t:"Whisper",s:[
+   {k:"pytorch",t:"What PyTorch does",src:"whisper_pytorch.html"},
+   {k:"runtime",t:"Training vs runtime",src:"whisper_runtime.html"},
+   {k:"lora",t:"LoRA inside Whisper training",src:"whisper_lora_training.html"},
+   {k:"architecture",t:"Whisper architecture",src:"whisper_architecture.html"}]}
+];
+const OLD={story:"story/short",pytorch:"parakeet/pytorch",runtime:"parakeet/runtime",lora:"parakeet/lora",architecture:"parakeet/architecture",tdt:"parakeet/tdt",whisper:"whisper/architecture"};
+const $=id=>document.getElementById(id),made={},last={};
+function size(){const h=document.querySelector('header').offsetHeight;document.querySelectorAll('#frames iframe').forEach(f=>f.style.height=(innerHeight-h)+'px');}
+function go(m,s){
+ const M=T.find(x=>x.k===m)||T[0];const S=M.s.find(x=>x.k===s)||M.s.find(x=>x.k===last[M.k])||M.s[0];last[M.k]=S.k;
+ $('main').innerHTML=T.map(x=>`<button role="tab" aria-selected="${x.k===M.k}" data-m="${x.k}">${x.t}</button>`).join('');
+ $('sub').innerHTML=M.s.length>1?M.s.map(x=>`<button role="tab" aria-selected="${x.k===S.k}" data-m="${M.k}" data-s="${x.k}">${x.t}</button>`).join(''):'';
+ const id=M.k+'/'+S.k;
+ if(!made[id]){const f=document.createElement('iframe');f.src=S.src;f.title=S.t;$('frames').appendChild(f);made[id]=f;}
+ for(const k in made)made[k].hidden=k!==id;
+ history.replaceState(null,'','#'+id);size();
 }
-tabs.forEach(b=>b.onclick=()=>show(b.dataset.t));
-show(location.hash.slice(1));
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)go(b.dataset.m,b.dataset.s);});
+addEventListener('resize',size);
+let h=location.hash.slice(1);h=OLD[h]||h;const [m,s]=h.split('/');go(m,s);
 </script></body></html>

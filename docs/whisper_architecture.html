@@ -68,6 +68,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .tw{overflow-x:auto}
 code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
 [hidden]{display:none!important}
+.pimg{display:block;width:100%;height:auto;margin-top:14px;border-radius:10px}
 </style>
 </head>
 <body>
@@ -175,6 +176,7 @@ const D={
  dmlp:{t:"Decoder feed-forward",n:"fc1: 1280 → 5120 · GELU · fc2: 5120 → 1280",b:["Same shape as in the encoder, applied to each token.","Each of the 32 decoder layers is self-attention, cross-attention, then this."],l:"LoRA on fc1 and fc2"},
  next:{t:"Next token",n:"51,866 scores · the top one is written",b:["Picks the next word piece, or a special token like <|endoftext|> to stop.","Writing one token at a time is why Whisper is slower than Parakeet: about 3.5 s vs 0.1 s for a short dictation on my Mac."]}
 };
+const IMG={"audio": "whisper_audio.svg", "mel": "arch_mel.svg", "stem": "whisper_stem.svg", "eatt": "arch_attention.svg", "emlp": "whisper_feedforward.svg", "prompt": "whisper_prompt.svg", "emb": "whisper_embedding.svg", "datt": "whisper_dec_selfattn.svg", "xatt": "whisper_crossattn.svg", "dmlp": "whisper_feedforward.svg", "next": "whisper_next.svg"};
 const L=new Set(['eatt','emlp','datt','xatt','dmlp']);
 const ENC=new Set(['eatt','emlp']);
 let mode=0,cur='xatt';
@@ -189,6 +191,7 @@ function show(k){
   if(mode&&d.l)h+=`<span class="badge l">${esc(d.l)}</span>`;
   if(mode&&L.has(k)&&!ENC.has(k))h+=`<p style="font-size:14px;color:var(--mute);margin-top:10px">${esc(NOTE.dec)}</p>`;
   if(mode&&!d.l)h+=`<span class="badge" style="border:1px solid var(--line)">unchanged</span>`;
+  if(IMG[k])h+=`<img class="pimg" src="${IMG[k]}" alt="Diagram: ${esc(d.t)}">`;
   $('pb').innerHTML=h;
 }
 function setMode(m){

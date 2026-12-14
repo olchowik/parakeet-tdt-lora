@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How LoRA works inside Whisper training</title>
+<meta name="claude:search" content="A step-by-step interactive diagram of how a small LoRA add-on works inside Hugging Face Transformers training of the Whisper large-v3 speech model: the model as a tree of PyTorch layers, the PEFT library freezing everything and wrapping linear layers in LoRA layers, optimizer, batch preparation, forward pass with cross-attention, built-in loss, backward pass and merging before converting to whisper.cpp. Each step shows which code runs it: Transformers, PEFT, PyTorch or my own code. Dark technical diagram.">
+<style>
+:root{color-scheme:dark;--bg:#0f1217;--box:#1a1e26;--fz:#17324d;--red:#ff5a66;--blue:#5aa9f0;--ink:#e8eaf0;--mute:#9aa1b2;--line:#2a2f3a;--alt:#141820;--grey:#3a404c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 10px}
+.lede{font-size:18px;color:var(--mute);max-width:72ch;margin:0 0 18px}
+.who{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin-bottom:16px}
+.who i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.who i.out{background:transparent;border:2px solid var(--blue)}
+.steps{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
+.steps button{flex:none}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1.5px solid var(--line);background:var(--box);color:var(--ink);cursor:pointer}
+button[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:1fr}}
+.tree{background:var(--alt);border-radius:12px;padding:16px;font-size:14px}
+.node{border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px;transition:border-color .3s,background .3s}
+.node>.nm{color:var(--mute);font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.node.flow{border-color:var(--blue);background:rgba(90,169,240,.08)}
+.node.back{border-color:var(--red);background:rgba(255,90,102,.07)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.slot{background:var(--box);border-radius:6px;padding:6px 9px;font-family:ui-monospace,Menlo,monospace;font-size:13px;display:flex;align-items:center;gap:6px;transition:background .3s,box-shadow .3s}
+.slot .w{background:var(--fz);border-radius:4px;padding:1px 6px}
+.slot .ab{display:none;background:var(--red);color:var(--bg);border-radius:4px;padding:1px 6px;font-weight:700}
+.slot .lk{display:none;font-size:12px;color:var(--mute)}
+.slot.lora .ab{display:inline}
+.slot.frz .lk{display:inline}
+.slot.grad .ab{box-shadow:0 0 0 2px var(--ink)}
+.slot.hot{box-shadow:0 0 0 2px var(--blue)}
+.slot.merged .w{background:var(--blue);color:var(--bg)}
+.ellip{color:var(--mute);font-size:13px;margin-top:6px}
+.panel{background:var(--alt);border-radius:12px;padding:18px 20px;position:sticky;top:12px}
+@media(max-width:900px){.panel{position:static}}
+.panel h2{font-size:24px;line-height:1.15;margin:0 0 8px}
+.badge{display:inline-block;font-size:13px;font-weight:700;border-radius:5px;padding:2px 9px;margin-bottom:10px;border:1.5px solid transparent}
+.b-hf{background:var(--blue);color:var(--bg)}.b-peft{background:transparent;color:var(--blue);border-color:var(--blue)}.b-mine{background:var(--red);color:var(--bg)}.b-torch{background:var(--grey);color:var(--ink)}
+.panel p{margin:0 0 10px}
+.panel p.note{border-left:3px solid var(--red);padding-left:10px;color:var(--mute);font-size:15px}
+pre{background:var(--bg);border-radius:8px;padding:12px 14px;font:13px/1.6 ui-monospace,Menlo,monospace;overflow-x:auto;margin:10px 0 0;white-space:pre}
+.nav{display:flex;gap:10px;margin-top:14px}
+.data{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:13px;color:var(--mute)}
+.data span{background:var(--box);border-radius:6px;padding:4px 8px;transition:background .3s,color .3s}
+.data span.on{background:var(--blue);color:var(--bg)}
+.data span.mine.on{background:var(--red)}
+.data span.loss.on{background:var(--red)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>How LoRA works inside Whisper training</h1>
+<p class="lede">LoRA is not a separate program. The PEFT library swaps some parts inside Transformers' Whisper model, in the same program, before training starts. Step through it.</p>
+<div class="who"><span><i style="background:var(--blue)"></i>Hugging Face Transformers</span><span><i class="out"></i>PEFT library</span><span><i style="background:var(--red)"></i>my code</span><span><i style="background:var(--grey)"></i>PyTorch</span></div>
+<div class="steps" id="steps"></div>
+<div class="main">
+  <div class="tree">
+    <div class="data" id="data"><span data-d="audio" class="mine">audio batch</span>→<span data-d="mel" class="mine">boost + mel</span>→<span data-d="enc">encoder</span>→<span data-d="dec">decoder</span>→<span data-d="loss" class="loss">loss</span></div>
+    <div class="node" id="n-model"><div class="nm"><span>model</span><span>WhisperForConditionalGeneration</span></div>
+      <div class="node" id="n-enc"><div class="nm"><span>model.encoder</span><span>listens: 32 layers</span></div>
+        <div class="row">
+          <div class="slot N"><span>conv1</span><span class="w">W</span><span class="lk">frozen</span></div>
+          <div class="slot N"><span>conv2</span><span class="w">W</span><span class="lk">frozen</span></div>
+          <div class="slot N"><span>embed_positions</span><span class="w">W</span><span class="lk">frozen</span></div></div>
+        <div class="node"><div class="nm"><span>layers[0]</span><span>one encoder layer</span></div>
+          <div class="node"><div class="nm"><span>self_attn</span><span>sound looks at sound</span></div><div class="row">
+            <div class="slot L hotq"><span>q_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>k_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>v_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>out_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div></div></div>
+          <div class="node"><div class="nm"><span>feed-forward</span></div><div class="row">
+            <div class="slot L"><span>fc1</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>fc2</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot N"><span>layer norms</span><span class="w">W</span><span class="lk">frozen</span></div></div></div>
+        </div>
+        <div class="ellip">layers[1] … layers[31]: the same, 192 swapped slots in the encoder</div>
+      </div>
+      <div class="node" id="n-dec"><div class="nm"><span>model.decoder</span><span>writes: 32 layers</span></div>
+        <div class="row">
+          <div class="slot N"><span>embed_tokens</span><span class="w">W</span><span class="lk">frozen</span></div>
+          <div class="slot N"><span>embed_positions</span><span class="w">W</span><span class="lk">frozen</span></div></div>
+        <div class="node"><div class="nm"><span>layers[0]</span><span>one decoder layer</span></div>
+          <div class="node"><div class="nm"><span>self_attn</span><span>text looks at text so far</span></div><div class="row">
+            <div class="slot L"><span>q_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>k_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>v_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>out_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div></div></div>
+          <div class="node"><div class="nm"><span>encoder_attn</span><span>cross-attention: text looks at sound</span></div><div class="row">
+            <div class="slot L hotq"><span>q_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>k_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>v_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>out_proj</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div></div></div>
+          <div class="node"><div class="nm"><span>feed-forward</span></div><div class="row">
+            <div class="slot L"><span>fc1</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot L"><span>fc2</span><span class="w">W</span><span class="ab">+B·A</span><span class="lk">frozen</span></div>
+            <div class="slot N"><span>layer norms</span><span class="w">W</span><span class="lk">frozen</span></div></div></div>
+        </div>
+        <div class="ellip">layers[1] … layers[31]: the same, 320 swapped slots in the decoder</div>
+      </div>
+      <div class="node" id="n-proj"><div class="nm"><span>proj_out</span><span>picks the next token</span></div><div class="row">
+        <div class="slot N"><span>proj_out</span><span class="w">W</span><span class="lk">frozen</span></div></div></div>
+    </div>
+  </div>
+  <aside class="panel" aria-live="polite">
+    <span class="badge" id="badge"></span>
+    <h2 id="title"></h2>
+    <div id="body"></div>
+    <pre id="code"></pre>
+    <div class="nav"><button id="prev">Back</button><button id="next">Next</button></div>
+  </aside>
+</div>
+</div></section>
+<script>
+{
+const S=[
+ {k:"Load",who:"hf",t:"1. Transformers loads Whisper",b:["The Transformers library downloads Whisper large-v3 and builds it in memory: about 1.5 billion numbers.","The model is a tree of ordinary PyTorch layers with two halves. The encoder listens to the sound, the decoder writes the text. Each linear layer is one big table of numbers, W."],c:"BASE = \"openai/whisper-large-v3\"\nmodel = WhisperForConditionalGeneration.from_pretrained(\n    BASE, torch_dtype=torch.float32)",st:{}},
+ {k:"Freeze + wrap",who:"peft",t:"2. PEFT freezes everything and wraps some slots",b:["One call to the PEFT library does two jobs. First it freezes every original number, so W can't change.","Then it finds every layer whose name ends in q_proj, k_proj, v_proj, out_proj, fc1 or fc2, in both halves, and puts a LoRA layer in that slot: the old W plus two small new tables B and A. That is 512 slots: self-attention in the encoder, self-attention and cross-attention in the decoder, and the feed-forward layers.","Unlike my Parakeet training, I didn't write this part myself. B starts at zero, so right now the model still gives exactly the same answers."],n:"Round 1 had only my Polish whispers. Training the decoder too made Whisper write some English whispers in Polish; training only the encoder kept its language detection. From round 2 the data also had English and my normal voice, so both halves could be trained safely.",c:"targets = [\"q_proj\", \"k_proj\", \"v_proj\",\n           \"out_proj\", \"fc1\", \"fc2\"]\nmodel = get_peft_model(model, LoraConfig(\n    r=cfg[\"rank\"],                # 8\n    lora_alpha=2 * cfg[\"rank\"],   # 16\n    lora_dropout=0.05, target_modules=targets))",st:{frz:1,lora:1}},
+ {k:"Optimizer",who:"mine",t:"3. The optimizer only gets B and A",b:["The optimizer is the part of PyTorch that updates numbers after each batch.","My code hands it only the numbers that are still allowed to learn: the B and A tables, 14,417,920 numbers. That is less than 1 in 100 of the model."],c:"opt = torch.optim.AdamW(\n    [p for p in model.parameters() if p.requires_grad],\n    lr=cfg.get(\"lr\", 5e-4), weight_decay=0.01)",st:{frz:1,lora:1}},
+ {k:"Batch",who:"mine",t:"4. My code prepares the batch",b:["Quiet recordings are made louder, the same way the app does: the loudest part goes up to half volume, at most 300 times louder.","Each clip becomes a mel spectrogram: a picture of which pitches are loud over time. Whisper always gets 30 seconds, so shorter clips are padded with silence.","My low-frequency masking: in 2 of 10 examples everything below 1000 Hz is wiped out, in 3 of 10 everything below 300 Hz, the rest stay as they are. Whispers carry their words in the high pitches, so the model learns not to lean on the low ones.","The correct answer becomes tokens that start with the language and the task, for example: <|en|> <|transcribe|> <|notimestamps|> Please check the build <|endoftext|>."],c:"# same as the app: peak to 0.5, at most x300\ndef boost(a):\n    peak = np.percentile(np.abs(a), 99.9)\n    return np.clip(\n        a * min(0.5 / max(peak, 1e-6), 300.0), -1, 1)\n\ndef lowmask(f):\n    r = random.random()\n    cut = 1000 if r < 0.2 else (300 if r < 0.5 else 0)\n    if not cut:\n        return f\n    f = f.clone()\n    f[torch.from_numpy(centre < cut)] = f.min()\n    return f\n\nproc.tokenizer.set_prefix_tokens(\n    language=LANG[c[\"lang\"]], task=\"transcribe\",\n    predict_timestamps=False)",st:{frz:1,lora:1,prep:1}},
+ {k:"Forward",who:"hf",t:"5. Transformers runs the model, as usual",b:["The batch goes through Transformers' own code. The encoder turns the sound picture into a list of meanings. The decoder writes the text one token at a time, and through cross-attention it keeps looking back at what the encoder heard.","Transformers' code still calls self.q_proj(x). It doesn't know a LoRA layer is sitting in that slot, so it gets W·x + B·A·x·scale back, with scale = 16 / 8 = 2. That is the whole trick: the same slot, a different object in it."],c:"# inside Transformers' Whisper attention (unchanged):\nquery_states = self.q_proj(hidden_states)\n# the PEFT LoRA layer in that slot answers:\nresult = self.base_layer(x)\nresult = result + lora_B(lora_A(dropout(x))) * scaling",st:{frz:1,lora:1,flow:1}},
+ {k:"Loss",who:"hf",t:"6. Transformers scores the result itself",b:["At each position the decoder guesses the next token. The loss is one number that says how surprised it was by the correct token, averaged over the batch. Example: after \"Please check the\" it should expect \"build\".","Because my code passes labels=, Transformers computes this cross-entropy loss inside the model. Unlike Parakeet, I needed no loss of my own. Padding positions are marked -100 and skipped."],c:"loss = model(input_features=x, labels=labels).loss\n\n# inside Transformers:\nloss_fct = CrossEntropyLoss()\nloss = loss_fct(\n    lm_logits.view(-1, self.config.vocab_size),\n    labels.reshape(-1))",st:{frz:1,lora:1,loss:1}},
+ {k:"Backward",who:"torch",t:"7. PyTorch works out the corrections",b:["backward() goes through the same layers in reverse and works out how each learnable number should change to make the loss smaller.","The frozen W tables get nothing. Only B and A get corrections, and opt.step() applies them."],c:"loss.backward()\ntorch.nn.utils.clip_grad_norm_(\n    model.parameters(), 1.0)\nopt.step(); sched.step(); opt.zero_grad()",st:{frz:1,lora:1,back:1}},
+ {k:"Repeat",who:"mine",t:"8. Repeat for every batch",b:["Steps 4 to 7 run again for the next batch of 4 clips, over all my recordings, a few passes (epochs).","After each pass my code tests the model on a set of whispered clips, with the language set to Auto like in the app, and keeps the best pass. Later I re-checked the choice on a cleaner test: 20 sentences never used in training. Only the small B and A tables are saved."],c:"for ep in range(1, epochs + 1):\n    for b in range(0, len(train), batch):\n        ...  # steps 4 to 7\n    h = evaluate()\n    if best is None or h[\"old37_auto\"][\"wer\"] < best:\n        model.save_pretrained(d)  # only B and A",st:{frz:1,lora:1,flow:1,back:1}},
+ {k:"Merge + convert",who:"peft",t:"9. PEFT merges, then whisper.cpp converts",b:["merge_and_unload() adds each correction into its big table once: W = W + B·A. Then it puts the plain layer back in the slot, so the tree looks exactly like the original Whisper again.","My merge script saves it in float16 (half-size numbers).","whisper.cpp's converter then turns it into the ggml .bin file that the app runs."],c:"m = PeftModel.from_pretrained(\n    m, adapter_dir).merge_and_unload()\nm = m.to(torch.float16)\nm.save_pretrained(out_dir, safe_serialization=True)\n\n# then whisper.cpp:\npython3 models/convert-h5-to-ggml.py \\\n    out_dir whisper out",st:{merged:1}}
+];
+const W={hf:["Hugging Face Transformers","b-hf"],peft:["PEFT library","b-peft"],mine:["my code","b-mine"],torch:["PyTorch","b-torch"]};
+let i=0;const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('steps').innerHTML=S.map((s,j)=>`<button data-j="${j}">${j+1} · ${esc(s.k)}</button>`).join('');
+const NODES=['n-enc','n-dec','n-proj'];
+function render(){
+  const s=S[i],st=s.st;
+  document.querySelectorAll('#steps button').forEach((b,j)=>b.setAttribute('aria-current',j===i));
+  $('badge').textContent=W[s.who][0];$('badge').className='badge '+W[s.who][1];
+  $('title').textContent=s.t;
+  $('body').innerHTML=s.b.map(x=>`<p>${esc(x)}</p>`).join('')+(s.n?`<p class="note">${esc(s.n)}</p>`:'');
+  $('code').textContent=s.c;
+  document.querySelectorAll('.slot').forEach(e=>{
+    const L=e.classList.contains('L');
+    e.classList.toggle('frz',!!st.frz);
+    e.classList.toggle('lora',!!st.lora&&L);
+    e.classList.toggle('grad',!!st.back&&L);
+    e.classList.toggle('merged',!!st.merged&&L);
+    e.classList.toggle('hot',!!st.flow&&e.classList.contains('hotq'));
+  });
+  NODES.forEach(id=>{$(id).classList.toggle('flow',!!st.flow&&!st.back);$(id).classList.toggle('back',!!st.back&&!st.flow);});
+  if(st.flow&&st.back)NODES.forEach(id=>$(id).classList.add('flow'));
+  document.querySelectorAll('#data span').forEach(e=>{const d=e.dataset.d;
+    e.classList.toggle('on',(!!st.flow&&d!=='loss')||(!!st.prep&&(d==='audio'||d==='mel'))||(!!(st.loss||st.back)&&d==='loss'));});
+  $('prev').disabled=i===0;$('next').disabled=i===S.length-1;
+}
+$('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(b){i=+b.dataset.j;render();}});
+$('prev').onclick=()=>{if(i>0){i--;render();}};$('next').onclick=()=>{if(i<S.length-1){i++;render();}};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();});
+render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whisper: training vs whisper.cpp</title>
+<meta name="claude:search" content="An interactive diagram comparing the Whisper training environment (PyTorch, Hugging Face Transformers and PEFT) with the whisper.cpp C++ runtime: what each one uses, contains and produces, and how a fine-tuned Whisper large-v3 travels from a LoRA adapter through merging and conversion to a ggml file a Mac dictation app runs.">
+<style>
+:root{color-scheme:dark;--bg:#0f1217;--box:#1a1e26;--fz:#17324d;--red:#ff5a66;--blue:#5aa9f0;--ink:#e8eaf0;--mute:#9aa1b2;--line:#2a2f3a;--alt:#141820}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.2vw,46px);line-height:1.05;margin:0 0 12px}
+h2{font-size:clamp(20px,2.4vw,26px);line-height:1.15;margin:0 0 6px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{font-size:18px;color:var(--mute)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 24px}
+button{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--line);background:var(--box);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.62fr) minmax(0,1fr);gap:18px;align-items:stretch}
+@media(max-width:900px){.flow{grid-template-columns:1fr}}
+.world{background:var(--alt);border:2px solid var(--line);border-radius:12px;padding:18px;transition:border-color .25s,opacity .25s}
+.world .who{color:var(--mute);font-size:14px;margin-bottom:12px}
+.world.on{border-color:var(--red)}
+.world.dim{opacity:.38}
+.grp{margin-top:14px}
+.grp>b{display:block;font-size:13px;color:var(--mute);margin-bottom:6px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--box);border-radius:6px;padding:5px 10px;font-size:14px}
+.chip.ours{background:var(--red);color:var(--bg);font-weight:600}
+.chip.no{background:transparent;border:1.5px dashed var(--line);color:var(--mute);text-decoration:line-through}
+.chip.file{background:var(--fz)}
+.bridge{display:flex;flex-direction:column;justify-content:center;gap:10px}
+.file{background:var(--fz);border-radius:10px;padding:12px 14px}
+.file b{display:block}
+.file span{font-size:13px;color:var(--mute)}
+.conv{background:var(--alt);border:2px solid var(--line);border-radius:12px;padding:14px;text-align:center;transition:border-color .25s,opacity .25s}
+.conv.on{border-color:var(--red)}
+.conv.dim{opacity:.38}
+.arr{text-align:center;color:var(--mute);font-size:20px;line-height:1}
+.size{display:grid;gap:8px;margin-top:10px;text-align:left}
+.size div{font-size:13px;color:var(--mute)}
+.size i{display:block;height:10px;border-radius:3px;margin-top:3px}
+.note{margin-top:24px;background:var(--alt);border-radius:12px;padding:18px 20px;border-left:3px solid var(--red)}
+.note b{color:var(--red)}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px;margin-top:8px}
+.cmp div{border-top:2px solid var(--line);padding-top:10px}
+.cmp b{display:block;font-size:24px;line-height:1.15}
+.cmp span{color:var(--mute);font-size:15px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.92em}
+.small{font-size:14px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Two different programs: one learns, one runs</h1>
+<p class="lede">Hugging Face Transformers trains Whisper in Python. whisper.cpp only runs a finished model, in C++, as a small server next to my Mac app. A merge and a converter turn one into the other. Click a stage to follow the model.</p>
+<div class="ctl">
+  <button data-s="all" aria-pressed="true">Whole path</button>
+  <button data-s="train" aria-pressed="false">1 · Train</button>
+  <button data-s="conv" aria-pressed="false">2 · Merge + convert</button>
+  <button data-s="run" aria-pressed="false">3 · Run in the app</button>
+</div>
+
+<div class="flow">
+  <div class="world" id="w-train">
+    <h2>Transformers + PEFT: the training environment</h2>
+    <div class="who">Python · Hugging Face libraries on top of PyTorch · ran on an H100 in the cloud</div>
+    <div class="grp"><b>Uses</b><div class="chips">
+      <span class="chip file">the original model (openai/whisper-large-v3)</span><span class="chip">my recordings + their correct text</span><span class="chip">PyTorch</span><span class="chip">GPU: H100 in the cloud</span></div></div>
+    <div class="grp"><b>Contains</b><div class="chips">
+      <span class="chip">audio → mel, padded to 30 s</span><span class="chip">tokenizer + language tokens</span><span class="chip">encoder + decoder</span><span class="chip">gradients</span><span class="chip">loss (built in)</span><span class="chip">optimizer (AdamW)</span><span class="chip">LoRA from PEFT</span><span class="chip ours">my low-frequency masking</span><span class="chip ours">my laptop-mic noise for borrowed clips</span></div></div>
+    <div class="grp"><b>Produces</b><div class="chips"><span class="chip file">a small LoRA adapter (14.4M numbers)</span></div></div>
+  </div>
+
+  <div class="bridge">
+    <div class="arr">→</div>
+    <div class="file"><b>LoRA adapter</b><span>only the small B and A tables, next to the untouched original</span></div>
+    <div class="arr">↓</div>
+    <div class="conv" id="w-conv">
+      <b>merge_and_unload() + convert-h5-to-ggml.py</b>
+      <div class="small">PEFT adds B·A into each weight; my merge script saves the result as an ordinary Whisper (float16). The whisper.cpp script then writes it as one ggml file.</div>
+      <div class="size">
+        <div>merged Hugging Face model (16-bit): 3.1 GB<i style="width:100%;background:var(--fz)"></i></div>
+        <div>ggml .bin (mostly 16-bit, not quantised): 3.1 GB<i style="width:100%;background:var(--blue)"></i></div>
+      </div>
+    </div>
+    <div class="arr">↓</div>
+    <div class="file"><b>ggml .bin</b><span>one file whisper.cpp can load</span></div>
+    <div class="arr">→</div>
+  </div>
+
+  <div class="world" id="w-run">
+    <h2>whisper.cpp: the runtime</h2>
+    <div class="who">C++ · built on ggml · runs on my Mac's GPU (Metal), as a small local server my app talks to</div>
+    <div class="grp"><b>Uses</b><div class="chips">
+      <span class="chip file">the ggml .bin file</span><span class="chip">audio from the microphone</span><span class="chip">ggml + Metal</span></div></div>
+    <div class="grp"><b>Contains</b><div class="chips">
+      <span class="chip">mel spectrogram</span><span class="chip">encoder + decoder, forward only</span><span class="chip">language detection</span><span class="chip">token-by-token decoding</span></div></div>
+    <div class="grp"><b>Doesn't use</b><div class="chips">
+      <span class="chip no">Python</span><span class="chip no">PyTorch</span><span class="chip no">gradients</span><span class="chip no">loss</span><span class="chip no">optimizer</span><span class="chip no">LoRA</span></div></div>
+    <div class="grp"><b>Produces</b><div class="chips"><span class="chip">text, typed into any app</span></div></div>
+  </div>
+</div>
+
+<div class="note"><b>Why the merge matters here too.</b> whisper.cpp knows only Whisper's original layers. After PEFT folds the LoRA into the weights, the model looks exactly like the original Whisper, so the converter and the app take it unchanged. Unlike with Parakeet, this needed no LoRA code of my own: the ready-made library did it.</div>
+</div></section>
+
+<section class="band" style="background:var(--alt)"><div class="wrap">
+<h2>Why two programs</h2>
+<div class="cmp">
+  <div><b>Training needs a lot</b><span>Gradients, the loss, the optimizer and Python flexibility. Heavy, so it runs on a big GPU for a few minutes up to a quarter of an hour per experiment.</span></div>
+  <div><b>Running needs little</b><span>Only the forward pass, in C++, offline on a laptop, every time I press the dictation key.</span></div>
+  <div><b>Big and slow, still</b><span>Whisper has about 2.5× as many numbers as Parakeet (1.55 vs 0.6 billion), always encodes a full 30 s window, and writes one token at a time: about 3.5 s for a short dictation on my Mac, against 0.1 s for Parakeet.</span></div>
+</div>
+<p class="small" style="margin-top:16px">Sizes are from my own files. I kept the fine-tuned Whisper at 16-bit; an 8-bit version would be about half the size.</p>
+</div></section>
+
+<script>
+{
+const btns=[...document.querySelectorAll('[data-s]')];
+const W={train:document.getElementById('w-train'),conv:document.getElementById('w-conv'),run:document.getElementById('w-run')};
+function set(s){
+  btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s));
+  for(const k in W){W[k].classList.toggle('on',s===k);W[k].classList.toggle('dim',s!=='all'&&s!==k);}
+}
+btns.forEach(b=>b.addEventListener('click',()=>set(b.dataset.s)));
+set('all');
+}
+</script>
+</body>
+</html>

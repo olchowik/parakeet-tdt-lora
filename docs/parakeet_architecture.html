@@ -60,6 +60,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .bar i{display:block;height:22px;border-radius:3px;position:relative;background:var(--blue)}
 .bar i em{position:absolute;left:calc(100% + 8px);top:0;font-style:normal;white-space:nowrap;color:var(--ink);font-size:14px}
 [hidden]{display:none!important}
+.pimg{display:block;width:100%;height:auto;margin-top:14px;border-radius:10px}
 </style>
 </head>
 <body>
@@ -150,6 +151,7 @@ const D={
  tok:{t:"Next token",n:"8192 word pieces + blank = 8193 scores",b:["Picks a word piece, or blank: \"nothing new in this frame\".","After a token the model can stay on the same frame and write another one."]},
  dur:{t:"How far to jump (the TDT part)",n:"durations 0, 1, 2, 3, 4 frames",b:["This is what TDT adds: besides the token, the model predicts how many 80 ms frames to skip.","Skipping silence and long sounds makes decoding very fast.","Training has to sum over every way of jumping through the audio: that is the TDT loss."]}
 };
+const IMG={"audio": "arch_mel.svg", "mel": "arch_mel.svg", "sub": "arch_subsampling.svg", "ff1": "arch_feedforward.svg", "ff2": "arch_feedforward.svg", "att": "arch_attention.svg", "conv": "arch_conv.svg", "pred": "arch_prediction.svg", "joint": "arch_joint.svg", "tok": "arch_token_jump.svg", "dur": "arch_token_jump.svg"};
 const L=new Set(['ff1','att','ff2','joint']),F=new Set(['conv','pred']);
 let mode=0,cur='att';
 const $=id=>document.getElementById(id);
@@ -162,6 +164,7 @@ function show(k){
   if(mode&&d.l)h+=`<span class="badge l">${esc(d.l)}</span>`;
   if(mode&&d.f)h+=`<span class="badge f">${esc(d.f)}</span>`;
   if(mode&&!d.l&&!d.f)h+=`<span class="badge" style="border:1px solid var(--line)">unchanged</span>`;
+  if(IMG[k])h+=`<img class="pimg" src="${IMG[k]}" alt="Diagram: ${esc(d.t)}">`;
   $('pb').innerHTML=h;
 }
 function setMode(m){
