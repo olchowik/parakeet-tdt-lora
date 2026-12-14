@@ -39,6 +39,10 @@ th{color:var(--mute);font-weight:600;font-size:14px}
 .note{font-size:14px;color:var(--mute)}
 .pull{font-size:clamp(22px,3vw,27px);line-height:1.3;border-left:3px solid var(--red);padding-left:18px;margin:26px 0}
 .end{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);font-size:16px;color:var(--mute)}
+.cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;background:var(--red);color:var(--bg);font-weight:700;font-size:18px;text-decoration:none}
+.cta:hover{filter:brightness(1.08)}
+.cta:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.end p{margin:0 0 12px}
 </style></head><body><main>
 <p class="back"><a href="./" target="_top">← All explainers</a> · <a href="blog.html" target="_top">The whole story</a> · <a href="https://github.com/olchowik/parakeet-tdt-lora" target="_top">Code</a></p>
 
@@ -114,5 +118,9 @@ th{color:var(--mute);font-weight:600;font-size:14px}
   <li><strong>The catch:</strong> my models are tuned to me. On other people they are slightly worse than the originals. The next step is one model that is good at everyone's real-world whisper.</li>
 </ul>
 
-<p class="end">Want the details? <a href="blog.html" target="_top">The whole story</a> covers every experiment and lesson, and the <a href="./" target="_top">visual explainers</a> show how the training works.</p>
+<div class="end">
+<p><strong>Want the details?</strong> The long version covers every experiment, the numbers behind each decision, and which models and software I used.</p>
+<a class="cta" href="blog.html" target="_top">Read the whole story →</a>
+<p style="margin-top:14px">Or see how it works in the <a href="./" target="_top">visual explainers</a>.</p>
+</div>
 </main></body></html>
